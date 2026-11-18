@@ -1,6 +1,8 @@
 import { prisma } from './prisma.js';
 
 const IDEAS_URL = 'https://ideas.felineez.com/api/public/listed-ideas';
+// Safety ceiling only; the real page count comes from the API (34 pages / 3,318 ideas at 100 per page).
+const MAX_IDEAS_PAGES = 500;
 
 type ListedIdeaPayload = {
   product_name?: string;
@@ -38,7 +40,7 @@ export async function fetchIdeasSkuMap(): Promise<Map<string, string>> {
     }
     lastPage = Math.max(1, Number(payload?.meta?.last_page || 1));
     page += 1;
-  } while (page <= lastPage && page <= 20);
+  } while (page <= lastPage && page <= MAX_IDEAS_PAGES);
 
   return skuByName;
 }
