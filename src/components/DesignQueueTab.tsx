@@ -205,8 +205,6 @@ const DesignQueueTab: React.FC<{
     { key: 'team', label: 'Team làm', description: 'Design do team phụ trách', count: teamTasks.length },
     { key: 'outsource', label: 'Làm ngoài', description: 'Design giao bên ngoài', count: outsourceTasks.length },
   ];
-  const overviewViews = views.slice(0, 2);
-  const queueViews = views.slice(2);
   const currentView = views.find((view) => view.key === activeView)!;
 
   return (
@@ -227,28 +225,13 @@ const DesignQueueTab: React.FC<{
             </div>
           </div>
 
-          <div className="p-3 sm:p-4 md:px-5">
-            <div className="grid gap-2 sm:grid-cols-2">
-              {overviewViews.map((view) => {
-                const isActive = activeView === view.key;
-                return (
-                  <button key={view.key} type="button" onClick={() => setActiveView(view.key)} aria-pressed={isActive} className={`flex min-h-[72px] items-center justify-between gap-4 rounded-md border px-4 py-3 text-left transition ${isActive ? 'border-cyan-500 bg-cyan-50 shadow-sm dark:border-cyan-600 dark:bg-cyan-950/30' : 'border-slate-200 bg-slate-50/70 hover:border-cyan-300 hover:bg-cyan-50/60 dark:border-gray-700 dark:bg-gray-900/30 dark:hover:border-cyan-800'}`}>
-                    <div className="min-w-0">
-                      <p className={`text-sm font-bold ${isActive ? 'text-cyan-800 dark:text-cyan-200' : 'text-slate-800 dark:text-gray-100'}`}>{view.label}</p>
-                      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-gray-400">{view.description}</p>
-                    </div>
-                    <span className={`shrink-0 text-2xl font-black tabular-nums ${isActive ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-700 dark:text-gray-200'}`}>{view.count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 overflow-x-auto border-b border-slate-200 dark:border-gray-700">
+          <div className="px-3 pt-1 sm:px-4 md:px-5">
+            <div className="overflow-x-auto border-b border-slate-200 dark:border-gray-700">
               <div className="flex min-w-max gap-1" role="tablist" aria-label="Nhóm công việc Design">
-                {queueViews.map((view) => {
+                {views.map((view) => {
                   const isActive = activeView === view.key;
                   return (
-                    <button key={view.key} type="button" role="tab" aria-selected={isActive} onClick={() => setActiveView(view.key)} className={`relative flex h-11 items-center gap-2 whitespace-nowrap px-3 text-sm font-bold transition sm:px-4 ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-gray-100'}`}>
+                    <button key={view.key} type="button" role="tab" aria-selected={isActive} title={view.description} onClick={() => setActiveView(view.key)} className={`relative flex h-12 items-center gap-2 whitespace-nowrap px-3 text-sm font-bold transition sm:px-4 ${isActive ? 'bg-blue-50/70 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-gray-100'}`}>
                       <span>{view.label}</span>
                       <span className={`min-w-6 rounded-md px-1.5 py-0.5 text-center text-xs tabular-nums ${isActive ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200' : 'bg-slate-100 text-slate-600 dark:bg-gray-700 dark:text-gray-300'}`}>{view.count}</span>
                       {isActive && <span className="absolute inset-x-2 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400" />}
