@@ -12,7 +12,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { DesignType, designRequestsOf, designTypeForItem, designTypesOf, hasDesignRequestForItem, makeDesignItemKey, preferredDesignProduct, designFileCountOf } from '../utils/designItems';
 import { captureProductsReturnState } from '../utils/productReturnState';
 
-type DesignView = 'missing' | 'overdue' | 'team' | 'outsource';
+type DesignView = 'all' | 'unclassified' | 'missing' | 'overdue' | 'team' | 'outsource';
 const DESIGN_OVERDUE_MS = 2 * 24 * 60 * 60 * 1000;
 const TERMINAL_STATUSES = new Set(['SHIPPED', 'CANCELLED', 'REFUND']);
 
@@ -132,16 +132,22 @@ const DesignQueueTab: React.FC<{
 
   const missingTasks = useMemo(() => tasksWithFolders.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [tasksWithFolders]);
   const overdueTasks = useMemo(() => tasksWithFolders.filter((task) => task.overdueMs > 0), [tasksWithFolders]);
+  const allDesignTasks = useMemo(() => tasksWithFolders.filter((task) => !!task.match), [tasksWithFolders]);
+  const unclassifiedTasks = useMemo(() => allDesignTasks.filter((task) => !task.designType), [allDesignTasks]);
   const teamTasks = useMemo(() => tasksWithFolders.filter((task) => task.designType === 'TEAM'), [tasksWithFolders]);
   const outsourceTasks = useMemo(() => tasksWithFolders.filter((task) => task.designType === 'OUTSOURCE'), [tasksWithFolders]);
 
-  const activeTasks = activeView === 'missing'
-    ? missingTasks
-    : activeView === 'overdue'
-      ? overdueTasks
-      : activeView === 'team'
-        ? teamTasks
-        : outsourceTasks;
+  const activeTasks = activeView === 'all'
+    ? allDesignTasks
+    : activeView === 'unclassified'
+      ? unclassifiedTasks
+      : activeView === 'missing'
+        ? missingTasks
+        : activeView === 'overdue'
+          ? overdueTasks
+          : activeView === 'team'
+            ? teamTasks
+            : outsourceTasks;
   const visibleTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
     return activeTasks
@@ -192,6 +198,8 @@ const DesignQueueTab: React.FC<{
   };
 
   const views: { key: DesignView; label: string; description: string; count: number; tone: string; activeTone: string }[] = [
+    { key: 'all', label: 'Tổng Designs', description: 'Tất cả item đã có folder Design', count: allDesignTasks.length, tone: 'border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-900/60 dark:bg-cyan-950/30 dark:text-cyan-200', activeTone: 'ring-2 ring-cyan-500' },
+    { key: 'unclassified', label: 'Chưa phân loại', description: 'Đã có folder/file nhưng chưa chọn loại', count: unclassifiedTasks.length, tone: 'border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-200', activeTone: 'ring-2 ring-violet-500' },
     { key: 'missing', label: 'Chưa có Design', description: 'Đơn đang xử lý chưa có file Design', count: missingTasks.length, tone: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200', activeTone: 'ring-2 ring-rose-500' },
     { key: 'overdue', label: 'Trễ Design', description: 'Quá 2 ngày chưa có file Design', count: overdueTasks.length, tone: 'border-red-300 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200', activeTone: 'ring-2 ring-red-500' },
     { key: 'team', label: 'Team làm', description: 'Design do team phụ trách', count: teamTasks.length, tone: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200', activeTone: 'ring-2 ring-blue-500' },
@@ -216,7 +224,7 @@ const DesignQueueTab: React.FC<{
             </div>
           </div>
 
-          <div className="grid gap-3 p-4 md:grid-cols-2 md:p-6 xl:grid-cols-4">
+          <div className="grid gap-3 p-4 md:grid-cols-2 md:p-6 xl:grid-cols-3 2xl:grid-cols-6">
             {views.map((view) => (
               <button key={view.key} type="button" onClick={() => setActiveView(view.key)} className={`rounded-md border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${view.tone} ${activeView === view.key ? view.activeTone : ''}`}>
                 <div className="flex items-start justify-between gap-4">
