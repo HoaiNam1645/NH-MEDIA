@@ -197,54 +197,75 @@ const DesignQueueTab: React.FC<{
     }
   };
 
-  const views: { key: DesignView; label: string; description: string; count: number; tone: string; activeTone: string }[] = [
-    { key: 'all', label: 'Tổng Designs', description: 'Tất cả item đã có folder Design', count: allDesignTasks.length, tone: 'border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-900/60 dark:bg-cyan-950/30 dark:text-cyan-200', activeTone: 'ring-2 ring-cyan-500' },
-    { key: 'unclassified', label: 'Chưa phân loại', description: 'Đã có folder/file nhưng chưa chọn loại', count: unclassifiedTasks.length, tone: 'border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-200', activeTone: 'ring-2 ring-violet-500' },
-    { key: 'missing', label: 'Chưa có Design', description: 'Đơn đang xử lý chưa có file Design', count: missingTasks.length, tone: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200', activeTone: 'ring-2 ring-rose-500' },
-    { key: 'overdue', label: 'Trễ Design', description: 'Quá 2 ngày chưa có file Design', count: overdueTasks.length, tone: 'border-red-300 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200', activeTone: 'ring-2 ring-red-500' },
-    { key: 'team', label: 'Team làm', description: 'Design do team phụ trách', count: teamTasks.length, tone: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200', activeTone: 'ring-2 ring-blue-500' },
-    { key: 'outsource', label: 'Làm ngoài', description: 'Design giao bên ngoài', count: outsourceTasks.length, tone: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200', activeTone: 'ring-2 ring-amber-500' },
+  const views: { key: DesignView; label: string; description: string; count: number }[] = [
+    { key: 'all', label: 'Tổng Designs', description: 'Item đã có folder Design', count: allDesignTasks.length },
+    { key: 'unclassified', label: 'Chưa phân loại', description: 'Có folder/file, chưa chọn loại', count: unclassifiedTasks.length },
+    { key: 'missing', label: 'Chưa có Design', description: 'Đơn đang xử lý chưa có file', count: missingTasks.length },
+    { key: 'overdue', label: 'Trễ Design', description: 'Quá 2 ngày chưa có file', count: overdueTasks.length },
+    { key: 'team', label: 'Team làm', description: 'Design do team phụ trách', count: teamTasks.length },
+    { key: 'outsource', label: 'Làm ngoài', description: 'Design giao bên ngoài', count: outsourceTasks.length },
   ];
+  const overviewViews = views.slice(0, 2);
+  const queueViews = views.slice(2);
+  const currentView = views.find((view) => view.key === activeView)!;
 
   return (
-    <div className="min-h-full bg-slate-50 p-4 dark:bg-gray-900 md:p-6">
-      <div className="mx-auto max-w-[1600px] space-y-6">
+    <div className="min-h-full bg-slate-50 p-3 dark:bg-gray-900 sm:p-4 md:p-6">
+      <div className="mx-auto max-w-[1600px] space-y-4">
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <div className="border-b border-sky-100 bg-gradient-to-r from-sky-50 via-white to-cyan-50 px-5 py-6 text-slate-900 dark:border-gray-700 dark:from-gray-800 dark:via-gray-800 dark:to-cyan-950/40 dark:text-white md:px-7">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-cyan-700 dark:text-cyan-300">Design workspace</p>
-            <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-cyan-50 px-4 py-4 text-slate-900 dark:border-gray-700 dark:from-gray-800 dark:via-gray-800 dark:to-cyan-950/30 dark:text-white sm:px-5 md:px-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h1 className="text-2xl font-black tracking-tight md:text-3xl">Quản lý Design</h1>
-                <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Theo dõi mọi đơn đang xử lý chưa có Design và phân loại khối lượng Team làm / Làm ngoài trên cùng một màn hình.</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">Design workspace</p>
+                <h1 className="mt-1 text-xl font-black tracking-tight md:text-2xl">Quản lý Design</h1>
+                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Theo dõi tiến độ và phân loại Design theo từng item.</p>
               </div>
-              <div className="relative w-full lg:w-80">
+              <div className="relative w-full lg:w-96">
                 <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
                 <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm order, sản phẩm, shop..." className="h-10 w-full rounded-md border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-blue-900/40" />
               </div>
             </div>
           </div>
 
-          <div className="grid gap-3 p-4 md:grid-cols-2 md:p-6 xl:grid-cols-3 2xl:grid-cols-6">
-            {views.map((view) => (
-              <button key={view.key} type="button" onClick={() => setActiveView(view.key)} className={`rounded-md border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${view.tone} ${activeView === view.key ? view.activeTone : ''}`}>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-bold">{view.label}</p>
-                    <p className="mt-1 text-xs opacity-70">{view.description}</p>
-                  </div>
-                  <span className="text-3xl font-black tabular-nums">{view.count}</span>
-                </div>
-              </button>
-            ))}
+          <div className="p-3 sm:p-4 md:px-5">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {overviewViews.map((view) => {
+                const isActive = activeView === view.key;
+                return (
+                  <button key={view.key} type="button" onClick={() => setActiveView(view.key)} aria-pressed={isActive} className={`flex min-h-[72px] items-center justify-between gap-4 rounded-md border px-4 py-3 text-left transition ${isActive ? 'border-cyan-500 bg-cyan-50 shadow-sm dark:border-cyan-600 dark:bg-cyan-950/30' : 'border-slate-200 bg-slate-50/70 hover:border-cyan-300 hover:bg-cyan-50/60 dark:border-gray-700 dark:bg-gray-900/30 dark:hover:border-cyan-800'}`}>
+                    <div className="min-w-0">
+                      <p className={`text-sm font-bold ${isActive ? 'text-cyan-800 dark:text-cyan-200' : 'text-slate-800 dark:text-gray-100'}`}>{view.label}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-gray-400">{view.description}</p>
+                    </div>
+                    <span className={`shrink-0 text-2xl font-black tabular-nums ${isActive ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-700 dark:text-gray-200'}`}>{view.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 overflow-x-auto border-b border-slate-200 dark:border-gray-700">
+              <div className="flex min-w-max gap-1" role="tablist" aria-label="Nhóm công việc Design">
+                {queueViews.map((view) => {
+                  const isActive = activeView === view.key;
+                  return (
+                    <button key={view.key} type="button" role="tab" aria-selected={isActive} onClick={() => setActiveView(view.key)} className={`relative flex h-11 items-center gap-2 whitespace-nowrap px-3 text-sm font-bold transition sm:px-4 ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-gray-400 dark:hover:bg-gray-700/50 dark:hover:text-gray-100'}`}>
+                      <span>{view.label}</span>
+                      <span className={`min-w-6 rounded-md px-1.5 py-0.5 text-center text-xs tabular-nums ${isActive ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200' : 'bg-slate-100 text-slate-600 dark:bg-gray-700 dark:text-gray-300'}`}>{view.count}</span>
+                      {isActive && <span className="absolute inset-x-2 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-black text-slate-900 dark:text-white">{views.find((view) => view.key === activeView)?.label}</h2>
-            <p className="text-sm text-slate-500 dark:text-gray-400">Đang hiển thị {visibleTasks.length} item</p>
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-gray-700">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-base font-black text-slate-900 dark:text-white">{currentView.label}</h2>
+            <span className="text-sm text-slate-500 dark:text-gray-400">{visibleTasks.length} item</span>
           </div>
-          {search && <button type="button" onClick={() => setSearch('')} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa tìm kiếm</button>}
+          {search && <button type="button" onClick={() => setSearch('')} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa tìm kiếm</button>}
         </div>
 
         {products === null ? (
@@ -262,12 +283,12 @@ const DesignQueueTab: React.FC<{
             {visibleTasks.map((task) => {
               const statusClass = ORDER_STATUS_CLASSES[task.status] || ORDER_STATUS_CLASSES.NEW;
               return (
-                <article key={task.key} className={`group overflow-hidden rounded-md border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg dark:bg-gray-800 ${task.overdueMs > 0 ? 'border-red-400 ring-1 ring-red-200 hover:border-red-500 dark:border-red-700 dark:ring-red-900/60' : 'border-slate-200 hover:border-slate-300 dark:border-gray-700'}`}>
-                  <div className="flex gap-4 p-4">
+                <article key={task.key} className={`group flex min-h-[250px] flex-col overflow-hidden rounded-md border bg-white shadow-sm transition hover:shadow-md dark:bg-gray-800 ${task.overdueMs > 0 ? 'border-red-400 ring-1 ring-red-100 hover:border-red-500 dark:border-red-700 dark:ring-red-900/60' : 'border-slate-200 hover:border-slate-300 dark:border-gray-700'}`}>
+                  <div className="flex gap-3 p-3.5">
                     {task.image ? (
-                      <CachedImage src={task.image} alt={task.productName} onClick={() => setPreviewImage(task.image || null)} className="h-24 w-24 shrink-0 cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-gray-600" />
+                      <CachedImage src={task.image} alt={task.productName} onClick={() => setPreviewImage(task.image || null)} className="h-20 w-20 shrink-0 cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-gray-600" />
                     ) : (
-                      <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-400 dark:bg-gray-700">NO IMAGE</div>
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-semibold text-slate-400 dark:bg-gray-700">NO IMAGE</div>
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -277,13 +298,13 @@ const DesignQueueTab: React.FC<{
                           <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${statusClass}`}>{ORDER_STATUS_LABELS[task.status] || task.status}</span>
                         </div>
                       </div>
-                      <h3 className="mt-2 line-clamp-2 text-sm font-bold leading-5 text-slate-900 dark:text-white" title={task.productName}>{task.productName}</h3>
+                      <h3 className="mt-1.5 line-clamp-2 text-sm font-bold leading-5 text-slate-900 dark:text-white" title={task.productName}>{task.productName}</h3>
                       <p className="mt-1 truncate text-xs text-slate-500 dark:text-gray-400">{task.account} · SL {task.quantity}</p>
                     </div>
                   </div>
-                  <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs dark:border-gray-700">
+                  <div className="flex-1 space-y-1 border-t border-slate-100 px-3.5 py-2.5 text-xs dark:border-gray-700">
                     {task.overdueMs > 0 && (
-                      <div className="mb-2 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 font-bold text-red-700 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-300">
+                      <div className="mb-2 flex items-center justify-between gap-3 border-l-2 border-red-500 bg-red-50 px-2.5 py-1.5 font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">
                         <span>⚠ Design đang làm trễ</span>
                         <span className="shrink-0">{formatOverdueTime(task.overdueMs)}</span>
                       </div>
@@ -291,14 +312,14 @@ const DesignQueueTab: React.FC<{
                     {task.variant && <p className="line-clamp-2 text-slate-500 dark:text-gray-400">{task.variant}</p>}
                     {task.personalization && <p className="line-clamp-2 font-semibold text-amber-700 dark:text-amber-300">{task.personalization}</p>}
                     {task.orderNote && (
-                      <div className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-sky-800 dark:border-sky-900/70 dark:bg-sky-950/30 dark:text-sky-200">
+                      <div className="border-l-2 border-sky-400 bg-sky-50 px-2.5 py-1.5 text-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
                         <span className="font-bold">Note: </span>
                         <span className="line-clamp-3 whitespace-pre-line break-words" title={task.orderNote}>{task.orderNote}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-3 pt-1 text-slate-400">
                       <span>{fmtTime(task.dtLocal, timeZone)}</span>
-                      <span className={`rounded-full px-2 py-0.5 font-bold ${task.hasDesignFiles
+                      <span className={`rounded-md px-2 py-0.5 font-bold ${task.hasDesignFiles
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
                         : task.match
                           ? 'bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
@@ -308,9 +329,9 @@ const DesignQueueTab: React.FC<{
                       </span>
                     </div>
                   </div>
-                  <div className="flex gap-2 border-t border-slate-100 p-3 dark:border-gray-700">
-                    <button type="button" onClick={() => onViewOrderDetails(task.recordId)} className="flex-1 rounded-md border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">Xem đơn</button>
-                    <button type="button" onClick={() => task.designType ? openDesign(task) : setPendingTask(task)} className="flex-1 rounded-md bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500">{task.designType ? (task.match ? 'Mở Design' : 'Tạo / Link folder') : 'Phân loại Des'}</button>
+                  <div className="flex gap-2 border-t border-slate-100 p-2.5 dark:border-gray-700">
+                    <button type="button" onClick={() => onViewOrderDetails(task.recordId)} className="h-9 flex-1 rounded-md border border-slate-200 px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">Xem đơn</button>
+                    <button type="button" onClick={() => task.designType ? openDesign(task) : setPendingTask(task)} className="h-9 flex-1 rounded-md bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500">{task.designType ? (task.match ? 'Mở Design' : 'Tạo / Link folder') : 'Phân loại Des'}</button>
                   </div>
                 </article>
               );
