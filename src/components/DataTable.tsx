@@ -82,6 +82,9 @@ const DataTable: React.FC<DataTableProps> = ({ headers, data, onViewDayDetails, 
     const listOuterRef = React.useRef<HTMLDivElement | null>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
     const headerRef = React.useRef<HTMLDivElement>(null);
+    const horizontalScrollRef = React.useRef<HTMLDivElement>(null);
+    const horizontalWheelFrameRef = React.useRef<number | null>(null);
+    const pendingHorizontalDeltaRef = React.useRef(0);
     const measuredHeightsRef = React.useRef<{ [index: number]: number }>({});
 
     // Use custom size tracker instead of AutoSizer
@@ -98,6 +101,45 @@ const DataTable: React.FC<DataTableProps> = ({ headers, data, onViewDayDetails, 
             }
         };
     }, [scrollParentId, width, height, isMobile]);
+
+    React.useEffect(() => {
+        const scroller = horizontalScrollRef.current;
+        if (!scroller || isMobile) return;
+
+        const handleWheel = (event: WheelEvent) => {
+            const horizontalIntent = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+            const shiftedVerticalIntent = event.shiftKey && Math.abs(event.deltaY) > 0;
+            if (!horizontalIntent && !shiftedVerticalIntent) return;
+            if (scroller.scrollWidth <= scroller.clientWidth) return;
+
+            const rawDelta = horizontalIntent ? event.deltaX : event.deltaY;
+            const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+                ? 18
+                : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+                    ? scroller.clientWidth
+                    : 1;
+
+            event.preventDefault();
+            pendingHorizontalDeltaRef.current += rawDelta * unit;
+            if (horizontalWheelFrameRef.current !== null) return;
+
+            horizontalWheelFrameRef.current = window.requestAnimationFrame(() => {
+                scroller.scrollLeft += pendingHorizontalDeltaRef.current;
+                pendingHorizontalDeltaRef.current = 0;
+                horizontalWheelFrameRef.current = null;
+            });
+        };
+
+        scroller.addEventListener('wheel', handleWheel, { passive: false });
+        return () => {
+            scroller.removeEventListener('wheel', handleWheel);
+            if (horizontalWheelFrameRef.current !== null) {
+                window.cancelAnimationFrame(horizontalWheelFrameRef.current);
+                horizontalWheelFrameRef.current = null;
+            }
+            pendingHorizontalDeltaRef.current = 0;
+        };
+    }, [isMobile]);
 
     // Store table offset in a ref to avoid re-binding scroll listeners
     const tableOffsetRef = React.useRef<number>(0);
@@ -291,7 +333,17 @@ const DataTable: React.FC<DataTableProps> = ({ headers, data, onViewDayDetails, 
 
     return (
         <div className={rootClasses} ref={containerRef}>
-          <div className={isMobile ? '' : 'overflow-x-auto h-full flex flex-col'}>
+          <div
+            ref={horizontalScrollRef}
+            tabIndex={isMobile ? undefined : 0}
+            aria-label={isMobile ? undefined : 'Bảng dữ liệu, dùng Shift và con lăn hoặc phím mũi tên để cuộn ngang'}
+            onKeyDown={isMobile ? undefined : (event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                event.preventDefault();
+                horizontalScrollRef.current?.scrollBy({ left: event.key === 'ArrowLeft' ? -320 : 320, behavior: 'smooth' });
+            }}
+            className={isMobile ? '' : 'h-full flex flex-col overflow-x-auto overscroll-x-contain focus:outline-none [scrollbar-gutter:stable] [-webkit-overflow-scrolling:touch]'}
+          >
             {/* Desktop Header - Sticky if Window Scroll */}
             {!isMobile && (
                 <div
