@@ -71,6 +71,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, toggleSidebar }) => {
         { label: 'Dreamship', key: 'dreamship' },
         { label: 'HongPhat', key: 'hongphat' },
         { label: 'Hogoto', key: 'hogoto' },
+        { label: 'TP EMB', key: 'tpemb' },
     ];
 
 
@@ -137,7 +138,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, toggleSidebar }) => {
 
                         return true;
                     }).map(tab => {
-                        const isActive = activeTab === tab;
+                        const isActive = activeTab === tab && currentSeg !== 'products';
                         if (tab === 'Fulfill') {
                             return (
                                 <li key={tab}>
@@ -355,7 +356,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, toggleSidebar }) => {
                     className={`
                     w-full flex items-center py-2.5 rounded-lg transition-colors group relative
                     ${isCollapsed ? 'justify-center px-0' : 'px-3'}
-                    text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-200
+                    ${currentSeg === 'products'
+                        ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-200'}
                 `}
                     title={isCollapsed ? "Products" : undefined}
                 >

@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from '../_lib/auth.js';
 import { badRequest, methodNotAllowed, serverError } from '../_lib/helpers.js';
-import { mangoFetch, vinawayFetch, monkeyKingFetch, dreamshipFetch, hongPhatFetch, hogotoFetch, FactoryError } from '../_lib/factory.js';
+import { mangoFetch, vinawayFetch, monkeyKingFetch, dreamshipFetch, hongPhatFetch, hogotoFetch, tpEmbFetch, FactoryError } from '../_lib/factory.js';
 
 // Catalog proxy for MangoTee / Vinaway (variant resolution steps).
 //   GET /api/factory/catalog?provider=mango&what=production-lines|products|variations
@@ -119,10 +119,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json(data);
     }
 
-    return badRequest(res, 'provider must be mango|vinaway|monkeyking|dreamship|hongphat|hogoto');
+    if (provider === 'tpemb') {
+      const paths: Record<string, string> = {
+        catalogs: '/catalog/get-catalog',
+        variants: '/catalog/get-variant',
+        extras: '/catalog/emb-service-extra',
+      };
+      let path = what ? paths[what] : undefined;
+      if (what === 'variant-prices') {
+        if (!product_id) return badRequest(res, 'product_id is required');
+        path = `/catalog/get-variant-by-catalog?id=${encodeURIComponent(product_id)}`;
+      }
+      if (!path) return badRequest(res, 'what must be catalogs|variants|variant-prices|extras');
+      const data = await tpEmbFetch(auth.teamId, path);
+      cacheSet(cacheKey, data);
+      return res.status(200).json(data);
+    }
+
+    return badRequest(res, 'provider must be mango|vinaway|monkeyking|dreamship|hongphat|hogoto|tpemb');
   } catch (err) {
     if (err instanceof FactoryError) {
-      return res.status(err.status).json({ message: err.message, errors: err.data });
+      return res.status(err.status === 401 ? 502 : err.status).json({ message: err.message, errors: err.data });
     }
     return serverError(res, err);
   }

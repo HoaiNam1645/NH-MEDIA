@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { prisma } from '../_lib/prisma.js';
 import { requireAuth } from '../_lib/auth.js';
 import { badRequest, methodNotAllowed, notFound, serverError } from '../_lib/helpers.js';
-import { mangoFetch, vinawayFetch, monkeyKingFetch, dreamshipFetch, hongPhatFetch, hogotoFetch, FactoryError, FactoryProvider } from '../_lib/factory.js';
+import { mangoFetch, vinawayFetch, monkeyKingFetch, dreamshipFetch, hongPhatFetch, hogotoFetch, tpEmbFetch, FactoryError, FactoryProvider } from '../_lib/factory.js';
 import { lemiexGet, LemiexError } from '../_lib/lemiex.js';
 
 // Create / track factory orders (MangoTee, Vinaway, MonkeyKing, Dreamship).
@@ -18,8 +18,9 @@ const FF_PREFIX: Record<FactoryProvider, string> = {
   dreamship: 'DSH',
   hongphat: 'HPE',
   hogoto: 'HGT',
+  tpemb: 'TPE',
 };
-const PROVIDERS: FactoryProvider[] = ['mango', 'vinaway', 'monkeyking', 'dreamship', 'hongphat', 'hogoto'];
+const PROVIDERS: FactoryProvider[] = ['mango', 'vinaway', 'monkeyking', 'dreamship', 'hongphat', 'hogoto', 'tpemb'];
 
 const mkOrdersByCustomId = (customOrderId: string) =>
   '/vendors/order/?' +
@@ -45,8 +46,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
           const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
 
-          if (provider === 'lemiex' || provider === 'hogoto') {
-            const prefix = provider === 'lemiex' ? 'LMX-' : 'HGT-';
+          if (provider === 'lemiex' || provider === 'hogoto' || provider === 'tpemb') {
+            const prefix = provider === 'lemiex' ? 'LMX-' : `${FF_PREFIX[provider]}-`;
             const rows = await prisma.record.findMany({
               where: { teamId: auth.teamId, deletedAt: null, ffCode: { startsWith: prefix } },
               orderBy: { updatedAt: 'desc' },
@@ -84,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // ---- DETAIL: GET ?provider=...&id= ----
         const rawId = String(req.query.id || '');
-        const id = rawId.replace(/^(LMX|MGO|VNW|MKP|DSH|HPE|HGT)-/, '');
+        const id = rawId.replace(/^(LMX|MGO|VNW|MKP|DSH|HPE|HGT|TPE)-/, '');
         if (!id) return badRequest(res, 'id is required');
 
         if (provider === 'lemiex') {
@@ -113,10 +114,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const data = await hogotoFetch(auth.teamId, `/v1/partner/order/detail?orderCode=${encodeURIComponent(id)}`);
           return res.status(200).json(data);
         }
+        if (provider === 'tpemb') {
+          const data = await tpEmbFetch(auth.teamId, `/orders/get-order?order_id=${encodeURIComponent(id)}`);
+          return res.status(200).json(data);
+        }
         const data = await dreamshipFetch(auth.teamId, `/orders/${encodeURIComponent(id)}/`);
         return res.status(200).json(data);
       } catch (e) {
-        if (e instanceof FactoryError) return res.status(e.status).json({ message: e.message, errors: e.data });
+        if (e instanceof FactoryError) return res.status(e.status === 401 ? 502 : e.status).json({ message: e.message, errors: e.data });
         if (e instanceof LemiexError) return res.status(e.status === 401 ? 502 : e.status).json({ message: e.message });
         throw e;
       }
@@ -135,6 +140,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       let factoryOrderId: string | null = null;
       let existed = false;
+      let factoryCost: number | null = null;
       try {
         if (provider === 'mango') {
           const json = await mangoFetch(auth.teamId, '/orders', { method: 'POST', body: JSON.stringify(payload) });
@@ -179,6 +185,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // ApiResult envelope: { code, error, message, result }
           const order = json?.result ?? json?.data ?? json;
           factoryOrderId = String(order?.code ?? order?.id ?? '');
+        } else if (provider === 'tpemb') {
+          // No documented idempotency — refuse when already linked.
+          if ((record.ffCode || '').startsWith('TPE-')) {
+            return res.status(409).json({ message: `Already sent to TP EMB (${record.ffCode})` });
+          }
+          const json = await tpEmbFetch(auth.teamId, '/orders/create-order', { method: 'POST', body: JSON.stringify(payload) });
+          factoryOrderId = String(json?.data?.order_id ?? '');
+          const cost = Number(json?.data?.total_cost);
+          if (Number.isFinite(cost) && cost > 0) factoryCost = cost;
         } else if (provider === 'hongphat') {
           // Idempotent by seller_order_code: an existing code returns the
           // existing order with duplicate: true.
@@ -207,7 +222,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
       } catch (e) {
-        if (e instanceof FactoryError) return res.status(e.status).json({ message: e.message, errors: e.data });
+        if (e instanceof FactoryError) return res.status(e.status === 401 ? 502 : e.status).json({ message: e.message, errors: e.data });
         throw e;
       }
 
@@ -218,12 +233,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         where: { id: record.id },
         data: {
           ffCode,
+          ...(factoryCost != null ? { costTotal: factoryCost } : {}),
           ...(!['ON_HOLD', 'CANCELLED', 'REFUND'].includes(record.orderStatus ?? '')
             ? { orderStatus: 'PRODUCING' }
             : {}),
         },
       });
-      return res.status(200).json({ order_id: factoryOrderId, existed, ff_code: updated.ffCode, order_status: updated.orderStatus });
+      return res.status(200).json({ order_id: factoryOrderId, existed, ff_code: updated.ffCode, order_status: updated.orderStatus, ...(factoryCost != null ? { cost_total: factoryCost } : {}) });
     }
 
     return methodNotAllowed(res, ['GET', 'POST']);

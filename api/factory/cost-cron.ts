@@ -17,12 +17,13 @@ import {
   dreamshipFetch,
   hongPhatFetch,
   hogotoFetch,
+  tpEmbFetch,
 } from '../_lib/factory.js';
 import { lemiexGet } from '../_lib/lemiex.js';
 
 const PREFIX_PROVIDER: { [p: string]: string } = {
   LMX: 'lemiex', MGO: 'mango', VNW: 'vinaway', MKP: 'monkeyking',
-  DSH: 'dreamship', HPE: 'hongphat', HGT: 'hogoto',
+  DSH: 'dreamship', HPE: 'hongphat', HGT: 'hogoto', TPE: 'tpemb',
 };
 
 const mkOrdersByCustomId = (customOrderId: string) =>
@@ -131,6 +132,11 @@ async function fetchCost(
       tracking: o?.shippingLabel?.trackingNumber ?? null,
     };
   }
+  if (provider === 'tpemb') {
+    const j = await tpEmbFetch(teamId, `/orders/get-order?order_id=${encodeURIComponent(id)}`);
+    const o = j?.data ?? j;
+    return { cost: num(o?.total_cost), tracking: o?.trackingNumber ?? null };
+  }
   return { cost: null, tracking: null };
 }
 
@@ -145,11 +151,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       where: { AND: [{ ffCode: { not: null } }, { ffCode: { not: '' } }], costTotal: null, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: limit,
-      select: { id: true, ffCode: true, orderId: true, teamId: true, trackingCode: true },
+      select: { id: true, ffCode: true, orderId: true, teamId: true, trackingCode: true, costTotal: true },
     });
+
+    // TP EMB has the cost right away but the tracking only later and no webhook,
+    // so keep polling its orders until the tracking shows up.
+    const awaitingTracking = await prisma.record.findMany({
+      where: {
+        ffCode: { startsWith: 'TPE-' },
+        costTotal: { not: null },
+        OR: [{ trackingCode: null }, { trackingCode: '' }],
+        NOT: { orderStatus: { in: ['CANCELLED', 'REFUND'] } },
+        createdAt: { gte: new Date(Date.now() - 60 * 86_400_000) },
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, ffCode: true, orderId: true, teamId: true, trackingCode: true, costTotal: true },
+    });
+    rows.push(...awaitingTracking);
 
     let updated = 0;
     let trackingSet = 0;
+    let shippedSet = 0;
     const byProvider: { [p: string]: number } = {};
     const errors: string[] = [];
 
@@ -161,19 +185,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         const { cost, tracking } = await fetchCost(provider, r.teamId, m[2], r.orderId);
         const data: any = {};
-        if (cost != null) data.costTotal = cost;
+        if (cost != null && r.costTotal == null) data.costTotal = cost;
         if (tracking && !r.trackingCode) data.trackingCode = String(tracking).slice(0, 64);
         if (Object.keys(data).length > 0) {
           await prisma.record.update({ where: { id: r.id }, data });
           if (data.costTotal != null) { updated++; byProvider[provider] = (byProvider[provider] || 0) + 1; }
           if (data.trackingCode) trackingSet++;
         }
+        // TP EMB exposes no order status: a tracking number is the only shipped signal.
+        // Conditional update so a status changed meanwhile by a user is left alone.
+        if (provider === 'tpemb' && tracking) {
+          const { count } = await prisma.record.updateMany({
+            where: { id: r.id, orderStatus: 'PRODUCING' },
+            data: { orderStatus: 'SHIPPED' },
+          });
+          shippedSet += count;
+        }
       } catch (e: any) {
         if (errors.length < 8) errors.push(`${r.ffCode}: ${String(e?.message || e).slice(0, 90)}`);
       }
     }
 
-    return res.status(200).json({ ok: true, checked: rows.length, updated, trackingSet, byProvider, errors });
+    return res.status(200).json({ ok: true, checked: rows.length, updated, trackingSet, shippedSet, byProvider, errors });
   } catch (err) {
     return serverError(res, err);
   }

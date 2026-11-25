@@ -4,13 +4,14 @@
 
 import { prisma } from './prisma.js';
 
-export type FactoryProvider = 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto';
+export type FactoryProvider = 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto' | 'tpemb';
 
 export const MANGO_BASE = 'https://v3.mangoteeprints.com/api/public/v1';
 export const VINAWAY_BASE = 'https://api.vinaway.io/api';
 export const MONKEYKING_BASE = 'https://monkeykingprint.com/rest/V1';
 export const DREAMSHIP_BASE = 'https://api.dreamship.com/v1';
 export const HONGPHAT_BASE = 'https://hongphatembroidery.com/api/v1';
+export const TPEMB_BASE = 'https://seller.customzily.com/api';
 export const HOGOTO_BASE = 'https://seller.hogotopod.com/api';
 
 export class FactoryError extends Error {
@@ -28,6 +29,7 @@ export interface VinawayConfig { email?: string; password?: string }
 export interface MonkeyKingConfig { username?: string; password?: string }
 export interface DreamshipConfig { apiKey?: string }
 export interface HongPhatConfig { apiKey?: string }
+export interface TpEmbConfig { apiKey?: string }
 export interface HogotoConfig { apiKey?: string; tenant?: string }
 
 export async function getFactoryConfig<T = any>(provider: FactoryProvider, teamId: string): Promise<T> {
@@ -256,6 +258,32 @@ export async function hogotoFetch(teamId: string, path: string, init?: RequestIn
       || (typeof json?.error === 'string' ? json.error : '')
       || `Hogoto request failed (${res.status})`;
     throw new FactoryError(res.status >= 400 && res.status < 500 ? res.status : 502, msg, json?.errors ?? json?.result ?? json?.data);
+  }
+  return json;
+}
+
+// ---------- TP EMB (customzily): static Bearer token ----------
+// Success: { status: "success", data }. Errors: { success: false, name, message }.
+
+export async function tpEmbFetch(teamId: string, path: string, init?: RequestInit): Promise<any> {
+  const cfg = await getFactoryConfig<TpEmbConfig>('tpemb', teamId);
+  if (!cfg.apiKey) throw new FactoryError(400, 'TP EMB API token is not configured');
+  const res = await fetch(`${TPEMB_BASE}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${cfg.apiKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(init?.headers || {}),
+    },
+  });
+  const json: any = await res.json().catch(() => null);
+  if (!res.ok || json === null || json?.success === false || (typeof json?.status === 'string' && json.status !== 'success')) {
+    throw new FactoryError(
+      res.status >= 400 && res.status < 500 ? res.status : 502,
+      (typeof json?.message === 'string' && json.message) || `TP EMB request failed (${res.status})`,
+      json?.errors ?? json?.data
+    );
   }
   return json;
 }

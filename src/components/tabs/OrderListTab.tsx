@@ -29,6 +29,7 @@ const FACTORIES: { key: string; label: string }[] = [
     { key: 'dreamship', label: 'Dreamship' },
     { key: 'hongphat', label: 'HongPhat' },
     { key: 'hogoto', label: 'Hogoto' },
+    { key: 'tpemb', label: 'TP EMB' },
     { key: 'printlab', label: 'Printlab' },
 ];
 
@@ -38,7 +39,7 @@ type StatusFilter = 'ALL' | (typeof ORDER_STATUSES)[number] | 'NO_TRACKING';
 // Factory filter maps to the ffCode prefix each factory uses
 const FF_PREFIX: { [key: string]: string } = {
     lemiex: 'LMX-', mango: 'MGO-', vinaway: 'VNW-', monkeyking: 'MKP-',
-    dreamship: 'DSH-', hongphat: 'HPE-', hogoto: 'HGT-', printlab: 'PLB-',
+    dreamship: 'DSH-', hongphat: 'HPE-', hogoto: 'HGT-', tpemb: 'TPE-', printlab: 'PLB-',
 };
 const VISIBLE_ORDER_STATUSES = ORDER_STATUSES.filter(status => status !== 'READY');
 
@@ -119,6 +120,9 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     const [selectedRecords, setSelectedRecords] = useState<Record[]>([]);
     const [fulfillFor, setFulfillFor] = useState<string | null>(null);
     const [mappingSku, setMappingSku] = useState(false);
+    const [skuReview, setSkuReview] = useState<{ key: string; recordId: string; itemIndex: number; orderId: string; productName: string; oldSku: string; sku: string }[] | null>(null);
+    const [skuReviewSelected, setSkuReviewSelected] = useState<Set<string>>(new Set());
+    const [applyingSku, setApplyingSku] = useState(false);
     const [editFor, setEditFor] = useState<string | null>(null);
     const [designProducts, setDesignProducts] = useState<Product[]>([]);
     const [designClock, setDesignClock] = useState(() => Date.now());
@@ -521,53 +525,82 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                 if (key && idea.sku && !skuByName.has(key)) skuByName.set(key, idea.sku);
             });
 
-            const updatesBySku = new Map<string, { recordId: string; itemIndex: number }[]>();
-            const optimistic: { recordId: string; itemIndex: number; sku: string }[] = [];
+            const candidates: NonNullable<typeof skuReview> = [];
             for (const row of baseRows) {
                 const productCell = row[productIdx] as any;
                 if (!productCell || productCell.type !== 'items' || !Array.isArray(productCell.items)) continue;
                 const recordId = productCell.id;
                 if (!recordId) continue;
+                const orderId = String(allRecords.find(r => r.id === recordId)?.order_id || (orderIdIdx !== -1 ? row[orderIdIdx] : '') || '');
                 productCell.items.forEach((item: any, itemIndex: number) => {
-                    if (String(item?.sku || '').trim()) return;
                     const matchedSku = skuByName.get(normalizeIdeaName(item?.name));
                     if (!matchedSku) return;
-                    const list = updatesBySku.get(matchedSku) || [];
-                    list.push({ recordId, itemIndex });
-                    updatesBySku.set(matchedSku, list);
-                    optimistic.push({ recordId, itemIndex, sku: matchedSku });
+                    const oldSku = String(item?.sku || '').trim();
+                    if (oldSku === matchedSku) return;
+                    candidates.push({ key: `${recordId}:${itemIndex}`, recordId, itemIndex, orderId, productName: item?.name || '', oldSku, sku: matchedSku });
                 });
             }
 
-            if (optimistic.length === 0) {
-                addNotification('Không có đơn trống SKU nào trùng tên với Ideas.', 'info');
-                return;
+            const missing = candidates.filter(c => !c.oldSku);
+            const conflicts = candidates.filter(c => c.oldSku);
+            if (missing.length > 0) {
+                await writeSkuUpdates(missing);
+                addNotification(`Đã map SKU cho ${missing.length} item từ Ideas.`, 'success');
             }
-
-            for (const [sku, items] of updatesBySku.entries()) {
-                await api.patch('/api/records', { sku, items });
+            if (conflicts.length > 0) {
+                setSkuReview(conflicts);
+                setSkuReviewSelected(new Set(conflicts.map(c => c.key)));
+            } else if (missing.length === 0) {
+                addNotification('Không có đơn trống SKU hoặc sai SKU nào trùng tên với Ideas.', 'info');
             }
-
-            setRecords(prev => prev.map(record => {
-                if (!record.id || !record.details?.items) return record;
-                const ownUpdates = optimistic.filter(update => update.recordId === record.id);
-                if (ownUpdates.length === 0) return record;
-                const items = record.details.items.map((item, index) => {
-                    const update = ownUpdates.find(u => u.itemIndex === index);
-                    return update ? { ...item, sku: update.sku } : item;
-                });
-                return {
-                    ...record,
-                    details: { ...record.details, items },
-                    etsy_fees: items.length === 1 ? { ...(record.etsy_fees || {}), sku: items[0].sku || null } : record.etsy_fees,
-                };
-            }));
-            addNotification(`Đã map SKU cho ${optimistic.length} item từ Ideas.`, 'success');
         } catch (error) {
             console.error('Map SKU from ideas failed:', error);
             addNotification('Map SKU từ Ideas thất bại, thử lại giúp mình.', 'error');
         } finally {
             setMappingSku(false);
+        }
+    };
+
+    const writeSkuUpdates = async (chosen: { recordId: string; itemIndex: number; sku: string }[]) => {
+        const updatesBySku = new Map<string, { recordId: string; itemIndex: number }[]>();
+        chosen.forEach(c => {
+            const list = updatesBySku.get(c.sku) || [];
+            list.push({ recordId: c.recordId, itemIndex: c.itemIndex });
+            updatesBySku.set(c.sku, list);
+        });
+        for (const [sku, items] of updatesBySku.entries()) {
+            await api.patch('/api/records', { sku, items });
+        }
+        setRecords(prev => prev.map(record => {
+            if (!record.id || !record.details?.items) return record;
+            const ownUpdates = chosen.filter(u => u.recordId === record.id);
+            if (ownUpdates.length === 0) return record;
+            const items = record.details.items.map((item, index) => {
+                const update = ownUpdates.find(u => u.itemIndex === index);
+                return update ? { ...item, sku: update.sku } : item;
+            });
+            return {
+                ...record,
+                details: { ...record.details, items },
+                etsy_fees: items.length === 1 ? { ...(record.etsy_fees || {}), sku: items[0].sku || null } : record.etsy_fees,
+            };
+        }));
+    };
+
+    const applySkuReview = async () => {
+        if (!skuReview || applyingSku) return;
+        const chosen = skuReview.filter(c => skuReviewSelected.has(c.key));
+        if (chosen.length === 0) return;
+        setApplyingSku(true);
+        try {
+            await writeSkuUpdates(chosen);
+            addNotification(`Đã ghi đè SKU cho ${chosen.length} item theo Ideas.`, 'success');
+            setSkuReview(null);
+        } catch (error) {
+            console.error('Apply SKU from ideas failed:', error);
+            addNotification('Cập nhật SKU thất bại, thử lại giúp mình.', 'error');
+        } finally {
+            setApplyingSku(false);
         }
     };
 
@@ -836,12 +869,61 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                 </div>
             )}
 
+            {skuReview && (() => {
+                const allChecked = skuReview.every(c => skuReviewSelected.has(c.key));
+                const toggle = (key: string) => setSkuReviewSelected(prev => {
+                    const next = new Set(prev);
+                    if (next.has(key)) next.delete(key); else next.add(key);
+                    return next;
+                });
+                return (
+                <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[70] p-4" onClick={() => !applyingSku && setSkuReview(null)}>
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col border border-gray-200 dark:border-gray-700" onClick={e => e.stopPropagation()}>
+                        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+                            <h3 className="text-base font-bold text-gray-900 dark:text-white">Đơn có SKU khác Ideas</h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{skuReview.length} item trùng tên sản phẩm nhưng SKU khác Ideas</p>
+                        </div>
+                        <div className="overflow-auto flex-1">
+                            <table className="w-full text-sm">
+                                <thead className="sticky top-0 bg-gray-50 dark:bg-gray-700 text-xs uppercase text-gray-500 dark:text-gray-300">
+                                    <tr>
+                                        <th className="px-4 py-2 w-8"><input type="checkbox" checked={allChecked} onChange={() => setSkuReviewSelected(allChecked ? new Set() : new Set(skuReview.map(c => c.key)))} /></th>
+                                        <th className="px-2 py-2 text-left">Order ID</th>
+                                        <th className="px-2 py-2 text-left">Product</th>
+                                        <th className="px-2 py-2 text-left whitespace-nowrap">SKU hiện tại</th>
+                                        <th className="px-2 py-2 text-left whitespace-nowrap">SKU Ideas</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                    {skuReview.map(c => (
+                                        <tr key={c.key} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer" onClick={() => toggle(c.key)}>
+                                            <td className="px-4 py-2"><input type="checkbox" checked={skuReviewSelected.has(c.key)} onChange={() => toggle(c.key)} onClick={e => e.stopPropagation()} /></td>
+                                            <td className="px-2 py-2 whitespace-nowrap text-gray-900 dark:text-white">{c.orderId}</td>
+                                            <td className="px-2 py-2 text-gray-700 dark:text-gray-300"><div className="line-clamp-2">{c.productName}</div></td>
+                                            <td className="px-2 py-2 whitespace-nowrap"><span className="text-red-600 dark:text-red-400 line-through">{c.oldSku}</span></td>
+                                            <td className="px-2 py-2 whitespace-nowrap font-semibold text-emerald-700 dark:text-emerald-400">{c.sku}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="px-5 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
+                            <span className="text-xs text-gray-500 dark:text-gray-400">Đã chọn {skuReviewSelected.size}/{skuReview.length}</span>
+                            <div className="flex gap-2">
+                                <button disabled={applyingSku} onClick={() => setSkuReview(null)} className="px-4 py-2 text-sm font-medium bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-500 text-gray-700 dark:text-white rounded-md hover:bg-gray-50 dark:hover:bg-gray-600">Huỷ</button>
+                                <button disabled={applyingSku || skuReviewSelected.size === 0} onClick={applySkuReview} className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50">{applyingSku ? 'Đang cập nhật...' : 'Xác nhận ghi đè'}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                );
+            })()}
             {/* Factory picker for the Fulfill action */}
             {fulfillFor && (() => {
                 // Pre-mark the factory this order was already sent to (from its ffCode prefix)
                 const prefixToKey: { [p: string]: string } = {
                     LMX: 'lemiex', MGO: 'mango', VNW: 'vinaway', MKP: 'monkeyking',
-                    DSH: 'dreamship', HPE: 'hongphat', HGT: 'hogoto', PLB: 'printlab',
+                    DSH: 'dreamship', HPE: 'hongphat', HGT: 'hogoto', TPE: 'tpemb', PLB: 'printlab',
                 };
                 const ffCode = allRecords.find(r => r.id === fulfillFor)?.ff_code || '';
                 const m = /^([A-Z]{3})-/.exec(ffCode);

@@ -2,7 +2,7 @@
 // MonkeyKing, Dreamship.
 import { api } from './apiClient';
 
-export type FactoryProvider = 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto';
+export type FactoryProvider = 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto' | 'tpemb';
 
 export interface FactorySettingsInfo {
   provider: FactoryProvider;
@@ -211,6 +211,50 @@ export interface HogotoProduct {
 export const getHogotoProducts = (): Promise<HogotoProduct[]> =>
   memoized('hogoto:products', async () => listFrom(await catalog('hogoto', 'products')));
 
+// ---------- TP EMB ----------
+// GET /catalog/get-variant (verified live): { data: { [productId]: { name,
+//   variants: { variant1: { name, data: {id: name} }, variant2: {...} },
+//   positions: { code: label } } } }
+export interface TpEmbOption { id: string; name: string }
+export interface TpEmbProduct extends TpEmbOption { variant1: TpEmbOption[]; variant2: TpEmbOption[]; variant1Label: string; variant2Label: string; positions: TpEmbOption[] }
+
+const tpOption = (x: any, key?: string): TpEmbOption | null => {
+  if (x && typeof x === 'object') {
+    const id = x.id ?? x.value ?? key;
+    const name = x.name ?? x.title ?? x.label ?? id;
+    return id === undefined || !/^[1-9]\d*$/.test(String(id)) || typeof name === 'object' ? null : { id: String(id), name: String(name) };
+  }
+  return key !== undefined && typeof x === 'string' && /^[1-9]\d*$/.test(key) ? { id: key, name: x } : null;
+};
+const tpEntries = (x: any): [string | undefined, any][] =>
+  Array.isArray(x) ? x.map(v => [undefined, v] as [undefined, any])
+    : x && typeof x === 'object' ? Object.entries(x) : [];
+const tpOptions = (x: any): TpEmbOption[] =>
+  tpEntries(x).map(([k, v]) => tpOption(v, k)).filter((o): o is TpEmbOption => o !== null);
+
+const TP_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'];
+const tpSizeRank = (name: string) => {
+  const i = TP_SIZES.indexOf(name.trim().toUpperCase());
+  return i === -1 ? TP_SIZES.length : i;
+};
+
+export const getTpEmbProducts = (): Promise<TpEmbProduct[]> =>
+  memoized('tpemb:products', async () => {
+    const resp = await catalog('tpemb', 'variants');
+    return tpEntries(resp?.data ?? resp).flatMap(([k, p]) => {
+      const opt = tpOption(p, k);
+      return opt ? [{
+        ...opt,
+        // Numeric JSON keys come back sorted by id, so put sizes/colors in order.
+        variant1: tpOptions(p?.variants?.variant1?.data).sort((a, b) => tpSizeRank(a.name) - tpSizeRank(b.name)),
+        variant2: tpOptions(p?.variants?.variant2?.data).sort((a, b) => a.name.localeCompare(b.name)),
+        variant1Label: String(p?.variants?.variant1?.name || 'Variant 1'),
+        variant2Label: String(p?.variants?.variant2?.name || 'Variant 2'),
+        positions: Object.entries(p?.positions || {}).map(([id, name]) => ({ id, name: String(name) })),
+      }] : [];
+    });
+  });
+
 // Warm the slow catalogs in the background (called when the Factory screen
 // opens, so the lists are ready by the time a form is opened).
 export const prefetchFactoryCatalogs = () => {
@@ -227,7 +271,7 @@ export const prefetchFactoryCatalogs = () => {
 // ---------- Orders ----------
 
 export const createFactoryOrder = (provider: FactoryProvider, recordId: string, payload: any) =>
-  api.post<{ order_id: string; ff_code: string; order_status: string }>(
+  api.post<{ order_id: string; ff_code: string; order_status: string; cost_total?: number }>(
     '/api/factory/orders',
     { provider, recordId, payload }
   );

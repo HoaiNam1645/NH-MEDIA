@@ -14,6 +14,7 @@ import {
   dreamshipFetch,
   hongPhatFetch,
   hogotoFetch,
+  tpEmbFetch,
   FactoryError,
   MangoConfig,
   VinawayConfig,
@@ -21,9 +22,10 @@ import {
   DreamshipConfig,
   HongPhatConfig,
   HogotoConfig,
+  TpEmbConfig,
 } from '../_lib/factory.js';
 
-const PROVIDERS: FactoryProvider[] = ['mango', 'vinaway', 'monkeyking', 'dreamship', 'hongphat', 'hogoto'];
+const PROVIDERS: FactoryProvider[] = ['mango', 'vinaway', 'monkeyking', 'dreamship', 'hongphat', 'hogoto', 'tpemb'];
 
 async function saveConfig(provider: FactoryProvider, teamId: string, merged: any) {
   await prisma.setting.upsert({
@@ -64,6 +66,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (provider === 'hongphat') {
         const cfg = await getFactoryConfig<HongPhatConfig>('hongphat', auth.teamId);
+        return res.status(200).json({ provider, configured: Boolean(cfg.apiKey), hasApiKey: Boolean(cfg.apiKey) });
+      }
+      if (provider === 'tpemb') {
+        const cfg = await getFactoryConfig<TpEmbConfig>('tpemb', auth.teamId);
         return res.status(200).json({ provider, configured: Boolean(cfg.apiKey), hasApiKey: Boolean(cfg.apiKey) });
       }
       const cfg = await getFactoryConfig<DreamshipConfig>('dreamship', auth.teamId);
@@ -133,6 +139,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const merged: HongPhatConfig = { apiKey: apiKey ? String(apiKey).trim() : existing.apiKey };
         await saveConfig('hongphat', auth.teamId, merged);
         await test(() => hongPhatFetch(auth.teamId, '/products'));
+        return res.status(200).json({ provider, configured: Boolean(merged.apiKey), hasApiKey: Boolean(merged.apiKey), testOk, testMessage });
+      }
+
+      if (provider === 'tpemb') {
+        const existing = await getFactoryConfig<TpEmbConfig>('tpemb', auth.teamId);
+        const merged: TpEmbConfig = { apiKey: apiKey ? String(apiKey).trim().replace(/^Bearer\s+/i, '') : existing.apiKey };
+        await saveConfig('tpemb', auth.teamId, merged);
+        await test(() => tpEmbFetch(auth.teamId, '/catalog/get-catalog'));
         return res.status(200).json({ provider, configured: Boolean(merged.apiKey), hasApiKey: Boolean(merged.apiKey), testOk, testMessage });
       }
 

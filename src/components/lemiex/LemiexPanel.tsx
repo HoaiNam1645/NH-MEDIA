@@ -44,6 +44,7 @@ import MonkeyKingOrderForm from './MonkeyKingOrderForm';
 import DreamshipOrderForm from './DreamshipOrderForm';
 import HongPhatOrderForm from './HongPhatOrderForm';
 import HogotoOrderForm from './HogotoOrderForm';
+import TpEmbOrderForm from './TpEmbOrderForm';
 
 const inputCls = 'w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500';
 const labelCls = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -61,7 +62,7 @@ const LemiexSettingsModal: React.FC<{
   onClose: () => void;
   onSaved: (info: LemiexSettingsInfo) => void;
 }> = ({ info, onClose, onSaved }) => {
-  const [tab, setTab] = useState<'lemiex' | 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto'>('lemiex');
+  const [tab, setTab] = useState<'lemiex' | 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto' | 'tpemb'>('lemiex');
 
   // Lemiex fields
   const [email, setEmail] = useState(info?.email || '');
@@ -81,6 +82,8 @@ const LemiexSettingsModal: React.FC<{
   const [mkPassword, setMkPassword] = useState('');
   const [dsKey, setDsKey] = useState('');
   const [hpKey, setHpKey] = useState('');
+  const [tpInfo, setTpInfo] = useState<FactorySettingsInfo | null>(null);
+  const [tpKey, setTpKey] = useState('');
   const [hgKey, setHgKey] = useState('');
   const [hgTenant, setHgTenant] = useState('');
 
@@ -94,6 +97,7 @@ const LemiexSettingsModal: React.FC<{
     getFactorySettings('monkeyking').then(i => { setMkInfo(i); setMkUser(i.email || ''); }).catch(() => setMkInfo(null));
     getFactorySettings('dreamship').then(i => setDsInfo(i)).catch(() => setDsInfo(null));
     getFactorySettings('hongphat').then(i => setHpInfo(i)).catch(() => setHpInfo(null));
+    getFactorySettings('tpemb').then(i => setTpInfo(i)).catch(() => setTpInfo(null));
     getFactorySettings('hogoto').then(i => { setHgInfo(i); setHgTenant(i.email || ''); }).catch(() => setHgInfo(null));
   }, []);
 
@@ -133,6 +137,11 @@ const LemiexSettingsModal: React.FC<{
         setHpInfo(saved);
         setResultOk(Boolean(saved.testOk));
         setResult(saved.testOk ? 'API token OK' : (saved.testMessage || 'Test failed'));
+      } else if (tab === 'tpemb') {
+        const saved = await saveFactorySettings('tpemb', { apiKey: tpKey || undefined });
+        setTpInfo(saved);
+        setResultOk(Boolean(saved.testOk));
+        setResult(saved.testOk ? 'API token OK' : (saved.testMessage || 'Test failed'));
       } else {
         const saved = await saveFactorySettings('hogoto', { apiKey: hgKey || undefined, tenant: hgTenant });
         setHgInfo(saved);
@@ -151,7 +160,7 @@ const LemiexSettingsModal: React.FC<{
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[70] p-4" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl w-full max-w-md border border-gray-200 dark:border-gray-700 p-5" onClick={e => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Factory Settings</h3>
-        <div className="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-1 mb-4">
+        <div className="flex flex-wrap bg-gray-100 dark:bg-gray-700 rounded-lg p-1 mb-4">
           {([
             { key: 'lemiex', label: 'Lemiex' },
             { key: 'mango', label: 'Mango' },
@@ -160,6 +169,7 @@ const LemiexSettingsModal: React.FC<{
             { key: 'dreamship', label: 'Dreamship' },
             { key: 'hongphat', label: 'HongPhat' },
             { key: 'hogoto', label: 'Hogoto' },
+            { key: 'tpemb', label: 'TP EMB' },
           ] as { key: typeof tab; label: string }[]).map(t => (
             <button
               key={t.key}
@@ -255,6 +265,19 @@ const LemiexSettingsModal: React.FC<{
           </div>
         )}
 
+        {tab === 'tpemb' && (
+          <div className="space-y-3">
+            <div>
+              <label className={labelCls}>API Token</label>
+              <input
+                type="text" value={tpKey} onChange={e => setTpKey(e.target.value)}
+                className={`${inputCls} font-mono`}
+                placeholder={tpInfo?.configured ? 'Leave blank to keep current' : ''}
+              />
+            </div>
+          </div>
+        )}
+
         {tab === 'hogoto' && (
           <div className="space-y-3">
             <div>
@@ -311,10 +334,11 @@ const FF_FACTORIES: { key: string; label: string; prefix: string }[] = [
   { key: 'dreamship', label: 'Dreamship', prefix: 'DSH-' },
   { key: 'hongphat', label: 'HongPhat', prefix: 'HPE-' },
   { key: 'hogoto', label: 'Hogoto', prefix: 'HGT-' },
+  { key: 'tpemb', label: 'TP EMB', prefix: 'TPE-' },
   { key: 'printlab', label: 'Printlab', prefix: 'PLB-' },
 ];
 
-const isSent = (r: Record) => /^(LMX|MGO|VNW|MKP|DSH|HPE|HGT|PLB)-/.test(r.ff_code || '');
+const isSent = (r: Record) => /^(LMX|MGO|VNW|MKP|DSH|HPE|HGT|PLB|TPE)-/.test(r.ff_code || '');
 
 const OrderPicker: React.FC<{
   orders: Record[];
@@ -387,7 +411,7 @@ const OrderPicker: React.FC<{
       <div className="divide-y divide-gray-100 dark:divide-gray-700/60 max-h-[560px] overflow-y-auto">
         {orders.map(r => {
           const item = r.details?.items?.[0];
-          const sent = /^(LMX|MGO|VNW|MKP|DSH|HPE|HGT|PLB)-/.test(r.ff_code || '');
+          const sent = /^(LMX|MGO|VNW|MKP|DSH|HPE|HGT|PLB|TPE)-/.test(r.ff_code || '');
           return (
             <div key={r.id} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer" onClick={() => onView(r)}>
               {item?.image ? (
@@ -1004,9 +1028,9 @@ const LemiexPanel: React.FC = () => {
   }, [searchParams, setSearchParams]);
 
   // Factory provider for the open form — URL-backed (?fp=..., default lemiex)
-  type Fp = 'lemiex' | 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto' | 'printlab';
+  type Fp = 'lemiex' | 'mango' | 'vinaway' | 'monkeyking' | 'dreamship' | 'hongphat' | 'hogoto' | 'tpemb' | 'printlab';
   const fpRaw = searchParams.get('fp');
-  const fp: Fp = fpRaw === 'mango' || fpRaw === 'vinaway' || fpRaw === 'monkeyking' || fpRaw === 'dreamship' || fpRaw === 'hongphat' || fpRaw === 'hogoto' || fpRaw === 'printlab' ? fpRaw : 'lemiex';
+  const fp: Fp = fpRaw === 'mango' || fpRaw === 'vinaway' || fpRaw === 'monkeyking' || fpRaw === 'dreamship' || fpRaw === 'hongphat' || fpRaw === 'hogoto' || fpRaw === 'tpemb' || fpRaw === 'printlab' ? fpRaw : 'lemiex';
   const setFp = useCallback((v: Fp) => {
     const next = new URLSearchParams(searchParams);
     if (v === 'lemiex') next.delete('fp'); else next.set('fp', v);
@@ -1040,6 +1064,7 @@ const LemiexPanel: React.FC = () => {
                 { key: 'dreamship', label: 'Dreamship' },
                 { key: 'hongphat', label: 'HongPhat' },
                 { key: 'hogoto', label: 'Hogoto' },
+                { key: 'tpemb', label: 'TP EMB' },
                 { key: 'printlab', label: 'Printlab' },
               ] as { key: Fp; label: string }[]).map(t => (
                 <button
@@ -1065,6 +1090,8 @@ const LemiexPanel: React.FC = () => {
               <HongPhatOrderForm key={`h-${selectedRecord.id}`} record={selectedRecord} onBack={goBack} />
             ) : fp === 'hogoto' ? (
               <HogotoOrderForm key={`g-${selectedRecord.id}`} record={selectedRecord} onBack={goBack} />
+            ) : fp === 'tpemb' ? (
+              <TpEmbOrderForm key={`t-${selectedRecord.id}`} record={selectedRecord} onBack={goBack} />
             ) : fp === 'printlab' ? (
               <div className="space-y-4">
                 <FulfillOrderHeader record={selectedRecord} onBack={goBack} />

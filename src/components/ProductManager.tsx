@@ -139,7 +139,7 @@ const ProductManager: React.FC = () => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-gray-50 dark:bg-gray-900 overflow-y-auto">
+    <div className="min-h-full bg-gray-50 dark:bg-gray-900">
       {level === 1 && <CategoriesView navigate={navigateWithinProducts} onClose={closeProducts} initialQuery={designQuery} designOrderId={designOrderId} designItemKey={designItemKey} />}
       {level === 2 && <FoldersView categoryId={catId!} navigate={navigateWithinProducts} onClose={closeProducts} />}
       {level === 3 && <MockupsView categoryId={catId!} productId={prodId!} designOrderId={designOrderId} designItemKey={designItemKey} navigate={navigateWithinProducts} onClose={closeProducts} />}
@@ -162,9 +162,6 @@ const Header: React.FC<{ crumbs: { label: string; to?: string }[]; navigate: (to
         </span>
       ))}
     </div>
-    <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500">
-      <CloseIcon />
-    </button>
   </div>
 );
 
@@ -271,7 +268,7 @@ const CategoriesView: React.FC<{ navigate: (to: string) => void; onClose: () => 
   return (
     <>
       <Header crumbs={[{ label: 'Products', to: isDesignFlow ? '/products' : undefined }, ...(isDesignFlow ? [{ label: 'Design' }] : [])]} navigate={navigate} onClose={onClose} />
-      <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
+      <div className="w-full px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
 
         {isDesignFlow && (
@@ -503,7 +500,7 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
   return (
     <>
       <Header crumbs={[{ label: 'Products', to: '/products' }, { label: categoryName }]} navigate={navigate} onClose={onClose} />
-      <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
+      <div className="w-full px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
 
         <div className="flex items-center gap-2">
@@ -845,7 +842,7 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; designOrder
         navigate={navigate}
         onClose={onClose}
       />
-      <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
+      <div className="w-full px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
 
         <section className="bg-white dark:bg-gray-800 rounded-lg border border-cyan-200 dark:border-cyan-900/60 p-5">

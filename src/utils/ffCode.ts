@@ -7,6 +7,7 @@ const FF_PREFIX_NAMES: { [p: string]: string } = {
     DSH: 'Dreamship',
     HPE: 'HongPhat',
     HGT: 'Hogoto',
+    TPE: 'TP EMB',
     PLB: 'Printlab',
 };
 

@@ -51,6 +51,7 @@ const DashboardLayout: React.FC = () => {
     // /subs/* renders inside the admin layout (same chrome as the other tabs)
     const location = useLocation();
     const isSubsRoute = location.pathname.split('/').filter(Boolean)[0] === 'subs';
+    const isProductsRoute = location.pathname.split('/').filter(Boolean)[0] === 'products';
 
     const { addNotification } = useNotification();
 
@@ -251,7 +252,9 @@ const DashboardLayout: React.FC = () => {
                             }}
                             onTouchEnd={touchHandlers.onTouchEnd}
                         >
-                            {isSubsRoute ? (
+                            {isProductsRoute ? (
+                                <ProductManager />
+                            ) : isSubsRoute ? (
                                 <OrderSubsPage />
                             ) : (
                                 <MainContent
@@ -273,7 +276,6 @@ const DashboardLayout: React.FC = () => {
             {isTabSettingsOpen && (
                 <TabSettings />
             )}
-            <ProductManager />
             <UserManagementPage />
             {selectedOrder && (
                 <OrderDetailModal record={selectedOrder} onClose={closeOrderDetail} onChangeOrderStatus={handleChangeOrderStatus} hideFinancials={role === 'design'} />

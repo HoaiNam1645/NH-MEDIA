@@ -24,6 +24,7 @@ const PROVIDERS: { key: SubProvider; label: string; prefix: string }[] = [
   { key: 'dreamship', label: 'Dreamship', prefix: 'DSH' },
   { key: 'hongphat', label: 'HongPhat', prefix: 'HPE' },
   { key: 'hogoto', label: 'Hogoto', prefix: 'HGT' },
+  { key: 'tpemb', label: 'TP EMB', prefix: 'TPE' },
 ];
 
 interface SubRow {
@@ -82,9 +83,10 @@ const mapRow = (provider: SubProvider, x: any): SubRow => {
         name: '',
       };
     case 'hogoto':
+    case 'tpemb':
       // DB-backed list (their API has no order-list endpoint)
       return {
-        id: s(x.ffCode).replace('HGT-', ''),
+        id: s(x.ffCode).replace(/^(HGT|TPE)-/, ''),
         ref: s(x.orderId),
         status: s(x.orderStatus),
         cost: s(x.costTotal ?? ''),
@@ -160,7 +162,7 @@ const DetailModal: React.FC<{
 
   const items = useMemo(() => {
     if (!detail) return [] as any[];
-    const arr = detail.items ?? detail.line_items ?? [];
+    const arr = detail.items ?? detail.line_items ?? detail.orderItems ?? [];
     return Array.isArray(arr) ? arr : [];
   }, [detail]);
 
@@ -173,6 +175,7 @@ const DetailModal: React.FC<{
     if (detail.tracking_id || detail.tracking_number) {
       out.push({ tracking_number: detail.tracking_number ?? detail.tracking_id, tracking_url: detail.tracking_link ?? detail.tracking_url });
     }
+    if (detail.trackingNumber) out.push({ tracking_number: detail.trackingNumber });
     return out;
   }, [detail]);
 
@@ -233,7 +236,7 @@ const DetailModal: React.FC<{
                         {items.map((it: any, i: number) => (
                           <tr key={i}>
                             <td className="px-3 py-2 text-gray-900 dark:text-white">
-                              {s(it.product_name ?? it.name ?? it.product?.name ?? it.sku ?? it.item_variant ?? `Item ${i + 1}`)}
+                              {s(it.product_name ?? it.variant_name ?? it.name ?? it.product?.name ?? it.sku ?? it.item_variant ?? `Item ${i + 1}`)}
                             </td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300 whitespace-nowrap">
                               {s(it.color ?? it.variant ?? '')} {s(it.size ?? '')}
@@ -242,7 +245,7 @@ const DetailModal: React.FC<{
                               ×{s(it.quantity ?? it.qty ?? 1)}
                             </td>
                             <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                              {s(it.price ?? it.item_cost ?? it.row_total ?? '')}
+                              {s(it.price ?? it.item_cost ?? it.fulfill_cost ?? it.row_total ?? '')}
                             </td>
                           </tr>
                         ))}

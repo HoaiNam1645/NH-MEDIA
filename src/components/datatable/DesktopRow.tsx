@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import Spinner from '../Spinner';
 import CachedImage from './CachedImage';
 import { ffFactoryName } from '../../utils/ffCode';
@@ -19,6 +20,101 @@ const COLUMN_WIDTHS: { [h: string]: number } = {
     'Actions': 400, 'DateTime': 130, 'Account': 140,
 };
 
+const chipBase = 'px-2.5 py-1 rounded text-xs font-semibold whitespace-nowrap transition-colors';
+
+const ActionGroup: React.FC<{
+    actions: any[];
+    loadingItems: Set<string>;
+    onResyncClick: (id: string) => void;
+    onViewOrderDetails?: (id: string) => void;
+    onFulfillClick?: (id: string) => void;
+    onEditClick?: (id: string) => void;
+    onDesignClick?: (...args: any[]) => void;
+    onDeleteClick?: (id: string) => void;
+}> = ({ actions, loadingItems, onResyncClick, onViewOrderDetails, onFulfillClick, onEditClick, onDesignClick, onDeleteClick }) => {
+    const [menuPos, setMenuPos] = React.useState<{ top: number; right: number } | null>(null);
+    const btnRef = React.useRef<HTMLButtonElement>(null);
+
+    React.useEffect(() => {
+        if (!menuPos) return;
+        const close = () => setMenuPos(null);
+        window.addEventListener('mousedown', close);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            window.removeEventListener('mousedown', close);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [menuPos]);
+
+    const primary = actions.filter(a => a.type === 'view' || a.type === 'fulfill' || a.type === 'design');
+    const secondary = actions.filter(a => a.type === 'edit' || a.type === 'resync' || a.type === 'delete');
+
+    const toggleMenu = () => {
+        if (menuPos) { setMenuPos(null); return; }
+        const rect = btnRef.current?.getBoundingClientRect();
+        if (rect) setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+    };
+
+    const runSecondary = (action: any) => {
+        setMenuPos(null);
+        if (action.type === 'edit') onEditClick && onEditClick(action.id);
+        if (action.type === 'resync') onResyncClick(action.id);
+        if (action.type === 'delete') onDeleteClick && onDeleteClick(action.id);
+    };
+
+    return (
+        <div className="flex flex-wrap items-start gap-1">
+            {primary.map((action, i) => {
+                if (action.type === 'view') {
+                    return <button key={i} onClick={() => onViewOrderDetails && onViewOrderDetails(action.id)} className={`${chipBase} bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/50`}>{action.label}</button>;
+                }
+                if (action.type === 'fulfill') {
+                    return <button key={i} onClick={() => onFulfillClick && onFulfillClick(action.id)} className={`${chipBase} bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900/50`}>{action.label}</button>;
+                }
+                return <button key={i} onClick={() => onDesignClick && onDesignClick(action.productName || '', action.recordId, action.designItemKey, true)} title={action.productName || undefined} className={`${chipBase} bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-300 hover:bg-pink-200 dark:hover:bg-pink-900/50`}>{action.label}</button>;
+            })}
+            {secondary.length > 0 && (
+                <button
+                    ref={btnRef}
+                    onClick={toggleMenu}
+                    onMouseDown={e => e.stopPropagation()}
+                    className={`${chipBase} bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600`}
+                    title="Thêm"
+                >
+                    ⋯
+                </button>
+            )}
+            {menuPos && createPortal(
+                <div
+                    onMouseDown={e => e.stopPropagation()}
+                    style={{ position: 'fixed', top: menuPos.top, right: menuPos.right }}
+                    className="z-[80] min-w-[120px] py-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-md shadow-lg"
+                >
+                    {secondary.map((action, i) => {
+                        const isLoading = action.type === 'resync' && loadingItems.has(action.id);
+                        const color = action.type === 'delete'
+                            ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30'
+                            : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700';
+                        return (
+                            <button
+                                key={i}
+                                disabled={isLoading}
+                                onClick={() => runSecondary(action)}
+                                className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs font-semibold whitespace-nowrap ${color} ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            >
+                                {action.type === 'resync' ? (isLoading ? <><Spinner size="xs" /> Resync</> : 'Resync') : action.label}
+                            </button>
+                        );
+                    })}
+                </div>,
+                document.body
+            )}
+        </div>
+    );
+};
+
 const renderActionCell = (cell: any, _cellIndex: number, loadingItems: Set<string>, onResyncClick: (id: string) => void, onViewOrderDetails?: (id: string) => void, onViewDayDetails?: (date: string) => void, rowData?: any[], onFulfillClick?: (id: string) => void, onEditClick?: (id: string) => void, onDesignClick?: (productName: string, recordId?: string, designItemKey?: string, manageType?: boolean) => void, onDeleteClick?: (id: string) => void) => {
     if (cell === 'Click for detail' && onViewDayDetails && rowData) {
         const date = rowData[0] as string;
@@ -35,86 +131,18 @@ const renderActionCell = (cell: any, _cellIndex: number, loadingItems: Set<strin
 
     // Handle "Action Group"
     if (cell && typeof cell === 'object' && 'type' in cell && cell.type === 'action_group') {
-        const actions = cell.actions;
-        return actions.map((action: any, i: number) => { // Directly return array of buttons
-            if (action.type === 'view') {
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onViewOrderDetails && onViewOrderDetails(action.id)}
-                        className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-900/50 text-xs font-semibold transition-colors"
-                    >
-                        {action.label}
-                    </button>
-                );
-            }
-            if (action.type === 'edit') {
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onEditClick && onEditClick(action.id)}
-                        className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded hover:bg-emerald-200 dark:hover:bg-emerald-900/50 text-xs font-semibold transition-colors"
-                    >
-                        {action.label}
-                    </button>
-                );
-            }
-            if (action.type === 'fulfill') {
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onFulfillClick && onFulfillClick(action.id)}
-                        className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded hover:bg-indigo-200 dark:hover:bg-indigo-900/50 text-xs font-semibold transition-colors"
-                    >
-                        {action.label}
-                    </button>
-                );
-            }
-            if (action.type === 'design') {
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onDesignClick && onDesignClick(action.productName || '', action.recordId, action.designItemKey, true)}
-                        className="px-3 py-1 bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-300 rounded hover:bg-pink-200 dark:hover:bg-pink-900/50 text-xs font-semibold transition-colors"
-                    >
-                        {action.label}
-                    </button>
-                );
-            }
-            if (action.type === 'resync') {
-                const isLoading = loadingItems.has(action.id);
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onResyncClick(action.id)}
-                        className={`px-3 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-xs font-semibold transition-colors flex items-center gap-1 ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        title="Resync Order"
-                        disabled={isLoading}
-                    >
-                        {isLoading ? (
-                            <Spinner size="xs" />
-                        ) : (
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                        )}
-
-                    </button>
-                );
-            }
-            if (action.type === 'delete') {
-                return (
-                    <button
-                        key={i}
-                        onClick={() => onDeleteClick && onDeleteClick(action.id)}
-                        className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-900/50 text-xs font-semibold transition-colors"
-                    >
-                        {action.label}
-                    </button>
-                );
-            }
-            return null;
-        });
+        return (
+            <ActionGroup
+                actions={cell.actions}
+                loadingItems={loadingItems}
+                onResyncClick={onResyncClick}
+                onViewOrderDetails={onViewOrderDetails}
+                onFulfillClick={onFulfillClick}
+                onEditClick={onEditClick}
+                onDesignClick={onDesignClick}
+                onDeleteClick={onDeleteClick}
+            />
+        );
     }
 
     // Handle simple button
