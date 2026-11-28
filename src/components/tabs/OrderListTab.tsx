@@ -143,6 +143,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
         : 'all';
     const search = searchParams.get('orderQ') || '';
     const skuFilter = searchParams.get('sku') || '';
+    const ffCodeFilter = (searchParams.get('ffCode') || '').toLowerCase();
 
     const updateOrderListParam = useCallback((key: string, value: string | null, replace = false) => {
         setSearchParams(prev => {
@@ -164,6 +165,21 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     const setSearch = useCallback((value: string) => {
         updateOrderListParam('orderQ', value.trim() ? value : null, true);
     }, [updateOrderListParam]);
+
+    const setFfCodeFilter = useCallback((value: string) => {
+        updateOrderListParam('ffCode', value || null);
+    }, [updateOrderListParam]);
+
+    // Manually-entered FF codes (factory API codes look like "LMX-123" and are excluded).
+    const manualFfCodes = useMemo(() => {
+        const set = new Set<string>();
+        for (const r of allRecords) {
+            const code = String(r.ff_code || '').trim();
+            if (code && !/^[A-Z]{3}-/.test(code)) set.add(code.toLowerCase());
+        }
+        if (ffCodeFilter) set.add(ffCodeFilter);
+        return [...set].sort();
+    }, [allRecords, ffCodeFilter]);
 
     const setSkuFilter = useCallback((value: string) => {
         updateOrderListParam('sku', value.trim() ? value : null, true);
@@ -385,6 +401,10 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
             rows = rows.filter(row => String(row[ffIdx] || '').startsWith(FF_PREFIX[factoryFilter]));
         }
 
+        if (ffCodeFilter) {
+            rows = rows.filter(row => String(row[ffIdx] || '').trim().toLowerCase() === ffCodeFilter);
+        }
+
         const q = search.trim().toLowerCase();
         if (q) {
             rows = rows.filter(row => {
@@ -402,7 +422,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
 
         return rows;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [processedData.orders.rows, dayFilter, sourceFilter, timeZone, factoryFilter, ffIdx, search, skuFilter, allRecords]);
+    }, [processedData.orders.rows, dayFilter, sourceFilter, timeZone, factoryFilter, ffCodeFilter, ffIdx, search, skuFilter, allRecords]);
 
     const statusCounts = useMemo(() => {
         const counts: { [key: string]: number } = { ALL: baseRows.length, NO_TRACKING: 0 };
@@ -653,6 +673,16 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                             <option value="unsent">Not fulfilled</option>
                             {FACTORIES.map(f => (
                                 <option key={f.key} value={f.key}>{f.label}</option>
+                            ))}
+                        </select>
+                        <select
+                            value={ffCodeFilter}
+                            onChange={e => setFfCodeFilter(e.target.value)}
+                            className="h-9 w-full sm:w-36 px-3 rounded-full text-xs font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                            <option value="">All FF codes</option>
+                            {manualFfCodes.map(code => (
+                                <option key={code} value={code}>{code}</option>
                             ))}
                         </select>
                         <input

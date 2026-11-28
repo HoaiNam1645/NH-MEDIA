@@ -1,11 +1,11 @@
-// Lemiex fulfillment provider (https://manage.lemiex.us) — server-side client.
+// Lemiex fulfillment provider (https://lemiex.us) — server-side client.
 // Credentials are stored per-team in the Setting table under `lemiex:{teamId}`
 // (kept OUT of the shared team settings blob so the password never reaches
 // regular clients via GET /api/settings).
 
 import { prisma } from './prisma.js';
 
-export const LEMIEX_BASE = 'https://manage.lemiex.us';
+export const LEMIEX_BASE = 'https://lemiex.us';
 
 export interface LemiexConfig {
   email?: string;
@@ -47,13 +47,23 @@ export async function getLemiexToken(teamId: string): Promise<string> {
   const res = await fetch(`${LEMIEX_BASE}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: cfg.email, password: cfg.password }),
+    // The live API accepts either an email or username under `login`.
+    // Its published schema still documents `email`, so keep the fallback for
+    // compatibility with installations that have not moved to the new field.
+    body: JSON.stringify({ login: cfg.email, email: cfg.email, password: cfg.password }),
   });
   const json: any = await res.json().catch(() => ({}));
   // Live API returns data.token (docs say data.access_token) — accept both.
   const token = json?.data?.access_token || json?.data?.token;
-  if (!res.ok || !token) {
-    throw new LemiexError(res.status === 401 ? 401 : 502, json?.message || 'Lemiex login failed');
+  if (!res.ok || json?.status === false || !token) {
+    const rawMessage = json?.message;
+    const message = typeof rawMessage === 'string'
+      ? rawMessage
+      : rawMessage && typeof rawMessage === 'object'
+        ? Object.values(rawMessage).flat().join(' ')
+        : 'Lemiex login failed';
+    const apiCode = Number(json?.code);
+    throw new LemiexError(res.status === 401 || apiCode === 401 || apiCode === 404 ? 401 : 502, message);
   }
   // Expiry: prefer the JWT's own exp claim; fall back to expires_in / 1h.
   let expMs = Date.now() + Number(json?.data?.expires_in || 3600) * 1000;

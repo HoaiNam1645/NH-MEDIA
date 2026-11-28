@@ -3,6 +3,7 @@ import { useDashboard } from '../contexts/DashboardContext';
 import { useUI } from '../contexts/UIContext';
 import { EtsyFees } from '../types';
 import ImportEtsyCsvModal from './ImportEtsyCsvModal';
+import ImportFfCostModal from './ImportFfCostModal';
 
 import { timezones } from '../utils/timezones';
 import ThemeToggle from './ThemeToggle';
@@ -69,6 +70,11 @@ const Header: React.FC = () => {
 
   // --- Etsy Sold Orders CSV import (owner + leader, via modal) ---
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
+  const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
+  const [isImportFfCostOpen, setIsImportFfCostOpen] = useState(false);
+  const handleFfCostImported = useCallback((costByRecordId: { [recordId: string]: number }) => {
+    setRecords(prev => prev.map(r => (r.id && costByRecordId[r.id] != null ? { ...r, cost_total: costByRecordId[r.id] } : r)));
+  }, [setRecords]);
 
   const handleCsvImported = useCallback((matchedFees: { [orderId: string]: EtsyFees }) => {
     // Patch loaded records in place so the order detail modal shows fees immediately.
@@ -318,15 +324,24 @@ const Header: React.FC = () => {
           {(role === 'owner' || role === 'leader') && (
             <div className="relative">
               <button
-                onClick={() => setIsImportCsvOpen(true)}
+                onClick={() => setIsImportMenuOpen(v => !v)}
                 className={`text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors flex items-center justify-center ${isSidebarCollapsed ? 'px-3 py-1.5' : 'p-2'}`}
-                title="Import Etsy CSV (Sold Orders)"
+                title="Import"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
                 </svg>
                 <span className={`${isSidebarCollapsed ? 'block' : 'hidden'} ml-2 text-sm font-medium`}>Import</span>
               </button>
+              {isImportMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setIsImportMenuOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-56 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg z-50 py-1">
+                    <button onClick={() => { setIsImportMenuOpen(false); setIsImportCsvOpen(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">Etsy Sold Orders (CSV)</button>
+                    <button onClick={() => { setIsImportMenuOpen(false); setIsImportFfCostOpen(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">FF cost (Excel)</button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -515,6 +530,13 @@ const Header: React.FC = () => {
         onClose={() => setShowExportOptions(false)}
         onExport={handleExportWithOptions}
       />
+
+      {isImportFfCostOpen && (
+        <ImportFfCostModal
+          onClose={() => setIsImportFfCostOpen(false)}
+          onImported={handleFfCostImported}
+        />
+      )}
 
       {/* Import Etsy CSV Modal */}
       {isImportCsvOpen && (

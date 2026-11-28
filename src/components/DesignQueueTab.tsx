@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import CachedImage from './datatable/CachedImage';
 import { Record as OrderRecord } from '../types';
 import { getHighResImageUrl } from '../utils/imageUtils';
@@ -10,7 +9,6 @@ import { updateOrderFields } from '../services/firebaseService';
 import { useDashboard } from '../contexts/DashboardContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { DesignType, designRequestsOf, designTypeForItem, designTypesOf, hasDesignRequestForItem, makeDesignItemKey, preferredDesignProduct, designFileCountOf } from '../utils/designItems';
-import { captureProductsReturnState } from '../utils/productReturnState';
 
 type DesignView = 'all' | 'unclassified' | 'missing' | 'overdue' | 'team' | 'outsource';
 const DESIGN_OVERDUE_MS = 2 * 24 * 60 * 60 * 1000;
@@ -64,12 +62,16 @@ const DesignQueueTab: React.FC<{
   timeZone: string;
   onViewOrderDetails: (recordId: string) => void;
 }> = ({ records, timeZone, onViewOrderDetails }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
   const { setRecords } = useDashboard();
   const { addNotification } = useNotification();
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [activeView, setActiveView] = useState<DesignView>('missing');
+  const [activeView, setActiveViewState] = useState<DesignView>(() => {
+    try { const v = localStorage.getItem('designQueue.activeView'); return (['all', 'unclassified', 'missing', 'overdue', 'team', 'outsource'] as string[]).includes(v || '') ? v as DesignView : 'missing'; } catch { return 'missing'; }
+  });
+  const setActiveView = (view: DesignView) => {
+    setActiveViewState(view);
+    try { localStorage.setItem('designQueue.activeView', view); } catch { /* ignore */ }
+  };
   const [search, setSearch] = useState('');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [pendingTask, setPendingTask] = useState<DesignTask | null>(null);
@@ -108,10 +110,13 @@ const DesignQueueTab: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    fetchDesignProducts()
+    const load = (initial: boolean) => fetchDesignProducts()
       .then((items) => { if (!cancelled) setProducts(items); })
-      .catch(() => { if (!cancelled) setProducts([]); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!cancelled && initial) setProducts([]); });
+    void load(true);
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(false); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisible); };
   }, []);
 
   useEffect(() => {
@@ -156,14 +161,11 @@ const DesignQueueTab: React.FC<{
   }, [activeTasks, search]);
 
   const openDesign = (task: DesignTask) => {
-    const returnPath = `${location.pathname}${location.search}${location.hash}`;
-    captureProductsReturnState(returnPath);
     const params = new URLSearchParams({ designOrder: task.recordId, designItem: task.designItemKey });
-    if (task.match) {
-      navigate(`/products/c/${task.match.categoryId || 'uncategorized'}/f/${task.match.id}?${params.toString()}`, { state: { from: returnPath } });
-      return;
-    }
-    navigate(`/products?design=${encodeURIComponent(task.productName)}&${params.toString()}`, { state: { from: returnPath } });
+    const url = task.match
+      ? `/products/c/${task.match.categoryId || 'uncategorized'}/f/${task.match.id}?${params.toString()}`
+      : `/products?design=${encodeURIComponent(task.productName)}&${params.toString()}`;
+    window.open(url, '_blank', 'noopener');
   };
 
   const assignDesign = async (task: DesignTask, designType: DesignType) => {
@@ -297,7 +299,7 @@ const DesignQueueTab: React.FC<{
                     {task.orderNote && (
                       <div className="border-l-2 border-sky-400 bg-sky-50 px-2.5 py-1.5 text-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
                         <span className="font-bold">Note: </span>
-                        <span className="line-clamp-3 whitespace-pre-line break-words" title={task.orderNote}>{task.orderNote}</span>
+                        <span className="whitespace-pre-line break-words">{task.orderNote}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-3 pt-1 text-slate-400">

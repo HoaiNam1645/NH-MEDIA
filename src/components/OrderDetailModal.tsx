@@ -42,6 +42,8 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ record, onClose, on
   const shippingAddress = details.shippingAddress ?? ({} as NonNullable<typeof details.shippingAddress>);
   const items = details.items ?? [];
   const financials = details.financials;
+  const orderNote = String((details as any).orderNote || '').trim();
+  const buyerMessage = String((details as any).buyerMessage || '').trim();
   const etsyFees = record.etsy_fees; // imported from the Etsy Sold Orders CSV
   const orderTotalForFeeEstimate = Number(etsyFees?.orderTotal || financials?.orderTotal || record.amount || 0);
   const hasDetailedEtsyFees = !!etsyFees?.estBreakdown;
@@ -127,6 +129,23 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ record, onClose, on
               </div>
             </div>
           </div>
+
+          {(orderNote || buyerMessage) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {orderNote && (
+                <div className={buyerMessage ? '' : 'md:col-span-2'}>
+                  <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Note</h3>
+                  <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-md border border-amber-200 dark:border-amber-800 text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{orderNote}</div>
+                </div>
+              )}
+              {buyerMessage && (
+                <div className={orderNote ? '' : 'md:col-span-2'}>
+                  <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Buyer Message</h3>
+                  <div className="bg-gray-50 dark:bg-gray-700/50 p-4 rounded-md border border-gray-100 dark:border-gray-600 text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">{buyerMessage}</div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Items Section */}
           <div>

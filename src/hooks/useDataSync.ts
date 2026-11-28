@@ -745,32 +745,6 @@ export const useDataSync = ({
         if (!user) return;
 
         const unsubscribe = listenForAccounts(teamId, (updatedAccounts: Account[]) => {
-            // Only notify if we are past the initial load phase to avoid spamming on startup
-            if (initialLoadCompleteRef.current) {
-                const prevAccounts = allAccountsRef.current;
-                const prevMap = new Map(prevAccounts.map(a => [a.id, a]));
-                const currentMap = new Map(updatedAccounts.map(a => [a.id, a]));
-
-                // Detect Additions & Udpates
-                updatedAccounts.forEach(newAcc => {
-                    const oldAcc = prevMap.get(newAcc.id);
-                    if (!oldAcc) {
-                        addNotification(`New account added: ${newAcc.email}`, 'info');
-                    } else {
-                        if (oldAcc.label !== newAcc.label) {
-                            addNotification(`Account ${newAcc.email} renamed to "${newAcc.label}"`, 'info');
-                        }
-                    }
-                });
-
-                // Detect Deletions
-                prevAccounts.forEach(oldAcc => {
-                    if (!currentMap.has(oldAcc.id)) {
-                        addNotification(`Account removed: ${oldAcc.email}`, 'info');
-                    }
-                });
-            }
-
             setAllAccounts(updatedAccounts);
         });
 

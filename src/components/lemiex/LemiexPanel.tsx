@@ -186,12 +186,12 @@ const LemiexSettingsModal: React.FC<{
         {tab === 'lemiex' && (
           <div className="space-y-3">
             <div>
-              <label className={labelCls}>Email</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} className={inputCls} placeholder="seller@example.com" />
+              <label className={labelCls}>Email / Username</label>
+              <input type="text" value={email} onChange={e => setEmail(e.target.value)} className={inputCls} placeholder="Email hoặc username Lemiex" autoComplete="username" />
             </div>
             <div>
               <label className={labelCls}>Password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} className={inputCls} placeholder={info?.configured ? 'Leave blank to keep current' : ''} />
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)} className={inputCls} placeholder={info?.configured ? 'Leave blank to keep current' : ''} autoComplete="current-password" />
             </div>
             <div>
               <label className={labelCls}>API Key</label>
