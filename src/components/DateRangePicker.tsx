@@ -40,7 +40,9 @@ const DateRangePicker: React.FC = () => {
     const [viewDate, setViewDate] = useState(new Date(`${filterDateRange.to}T00:00:00Z`));
     const [activePreset, setActivePreset] = useState('');
     const [selectingStart, setSelectingStart] = useState(true); // To manage selection phase
+    const [isApplying, setIsApplying] = useState(false);
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const pendingApplyRef = useRef<string | null>(null);
     const [isMobile, setIsMobile] = useState(false);
 
     // Detect mobile
@@ -51,12 +53,12 @@ const DateRangePicker: React.FC = () => {
         return () => window.removeEventListener('resize', checkMobile);
     }, []);
 
-    // Sync component state with global context
-    useEffect(() => {
+    const resetDraftToApplied = useCallback(() => {
         const from = new Date(`${filterDateRange.from}T00:00:00Z`);
         const to = new Date(`${filterDateRange.to}T00:00:00Z`);
         setTempRange({ from, to });
         setViewDate(to);
+        setSelectingStart(true);
 
         const todayInTz = getTodayInTimezone(timeZone);
         let matchedPreset = '';
@@ -69,6 +71,18 @@ const DateRangePicker: React.FC = () => {
         }
         setActivePreset(matchedPreset);
     }, [filterDateRange, timeZone]);
+
+    // Sync component state with global context and acknowledge Apply only after
+    // the URL-backed global range has actually changed.
+    useEffect(() => {
+        resetDraftToApplied();
+        const appliedKey = `${filterDateRange.from}|${filterDateRange.to}`;
+        if (pendingApplyRef.current === appliedKey) {
+            pendingApplyRef.current = null;
+            setIsApplying(false);
+            setIsOpen(false);
+        }
+    }, [filterDateRange, resetDraftToApplied]);
 
     const getButtonText = useCallback(() => {
         if (activePreset) {
@@ -85,26 +99,27 @@ const DateRangePicker: React.FC = () => {
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node) && !isMobile) {
+                resetDraftToApplied();
                 setIsOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isMobile]);
+    }, [isMobile, resetDraftToApplied]);
 
     const handleApply = () => {
-        setFilterDateRange({ from: formatDateISO(tempRange.from), to: formatDateISO(tempRange.to) });
-        setIsOpen(false);
-        setSelectingStart(true);
+        const next = { from: formatDateISO(tempRange.from), to: formatDateISO(tempRange.to) };
+        if (next.from === filterDateRange.from && next.to === filterDateRange.to) return;
+        pendingApplyRef.current = `${next.from}|${next.to}`;
+        setIsApplying(true);
+        setFilterDateRange(next);
     };
 
     const handleCancel = () => {
-        // Reset temp state to match global state
-        const from = new Date(`${filterDateRange.from}T00:00:00Z`);
-        const to = new Date(`${filterDateRange.to}T00:00:00Z`);
-        setTempRange({ from, to });
+        pendingApplyRef.current = null;
+        setIsApplying(false);
+        resetDraftToApplied();
         setIsOpen(false);
-        setSelectingStart(true);
     };
 
     const handlePresetClick = (presetLabel: string) => {
@@ -185,6 +200,7 @@ const DateRangePicker: React.FC = () => {
     };
 
     const previousMonthDate = new Date(Date.UTC(viewDate.getUTCFullYear(), viewDate.getUTCMonth() - 1, 1));
+    const hasChanges = formatDateISO(tempRange.from) !== filterDateRange.from || formatDateISO(tempRange.to) !== filterDateRange.to;
 
     // Responsive classes
     const containerClass = `bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col md:flex-row overflow-hidden ${isMobile ? 'w-full max-w-sm' : ''}`;
@@ -228,8 +244,10 @@ const DateRangePicker: React.FC = () => {
                     {renderCalendar(viewDate)}
                 </div>
                 <div className="flex justify-end gap-2 p-2 border-t border-gray-200 dark:border-gray-700 mt-auto">
-                    <button onClick={handleCancel} className="px-4 py-2 text-sm font-semibold bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 rounded-md w-full md:w-auto">Cancel</button>
-                    <button onClick={handleApply} className="px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md w-full md:w-auto">Apply</button>
+                    <button onClick={handleCancel} disabled={isApplying} className="px-4 py-2 text-sm font-semibold bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 rounded-md w-full md:w-auto disabled:cursor-not-allowed disabled:opacity-50">Cancel</button>
+                    <button onClick={handleApply} disabled={!hasChanges || isApplying} className="min-w-[92px] px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md w-full md:w-auto disabled:cursor-not-allowed disabled:bg-blue-300 dark:disabled:bg-blue-900 disabled:text-white/80">
+                        {isApplying ? 'Applying…' : hasChanges ? 'Apply' : 'Applied'}
+                    </button>
                 </div>
             </div>
         </div>
@@ -237,7 +255,7 @@ const DateRangePicker: React.FC = () => {
 
     return (
         <div ref={wrapperRef} className="relative w-full md:w-44">
-            <button onClick={() => setIsOpen(!isOpen)} className="w-full bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 flex items-center">
+            <button onClick={() => { if (isOpen) handleCancel(); else { resetDraftToApplied(); setIsOpen(true); } }} className="w-full bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 flex items-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-500 dark:text-gray-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" /></svg>
                 <span className="text-sm ml-2 flex-grow text-left truncate" title={getButtonText()}>{getButtonText()}</span>
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 ml-1 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" /></svg>

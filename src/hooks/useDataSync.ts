@@ -50,6 +50,7 @@ export const useDataSync = ({
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isSyncing, setIsSyncing] = useState<boolean>(false);
     const [isFetchingNewRange, setIsFetchingNewRange] = useState<boolean>(false);
+    const [initialLoadComplete, setInitialLoadComplete] = useState<boolean>(false);
     const [syncState, setSyncState] = useState<string | null>('Initializing...');
     const [syncProgress, setSyncProgress] = useState<{ current: number, total: number, message: string } | null>(null);
     const [accountSyncStatuses, setAccountSyncStatuses] = useState<{ [key: string]: string }>({});
@@ -64,6 +65,8 @@ export const useDataSync = ({
     const fetchRequestIdRef = useRef<number>(0);
     const initialLoadCompleteRef = useRef<boolean>(false); // Track when initial load completes
     const dateRangeStringRef = useRef<string>(''); // Track date range changes
+    const rangeQueryRef = useRef({ ...filterDateRange, timeZone });
+    rangeQueryRef.current = { ...filterDateRange, timeZone };
 
     // Refs for Debounced Realtime Sync
     const realtimeSyncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -395,6 +398,9 @@ export const useDataSync = ({
     useEffect(() => {
         if (!user) return;
 
+        initialLoadCompleteRef.current = false;
+        setInitialLoadComplete(false);
+
         // Abort any previous initial load
         initialLoadAbortControllerRef.current?.abort();
         abortAllOperations();
@@ -406,7 +412,8 @@ export const useDataSync = ({
 
         const loadInitialData = async () => {
             // Initialize date range tracking FIRST to prevent race condition with date range effect
-            dateRangeStringRef.current = `${filterDateRange.from}|${filterDateRange.to}`;
+            const initialRangeString = `${filterDateRange.from}|${filterDateRange.to}|${timeZone}`;
+            dateRangeStringRef.current = initialRangeString;
 
             setIsLoading(true);
             setSyncState('Loading data...');
@@ -432,6 +439,7 @@ export const useDataSync = ({
 
                 // Mark initial load as complete
                 initialLoadCompleteRef.current = true;
+                setInitialLoadComplete(true);
 
                 // Setup Gmail watch for owner — only for accounts that don't
                 // yet have a webhook registered (lastKnownHistoryId is null).
@@ -451,6 +459,13 @@ export const useDataSync = ({
                         if (signal.aborted) {
                             return;
                         }
+
+                        // The user may change the date range while the initial
+                        // request is loading. Do not let this delayed sync write
+                        // the old range back over the newly selected one.
+                        const latestRange = rangeQueryRef.current;
+                        const latestRangeString = `${latestRange.from}|${latestRange.to}|${latestRange.timeZone}`;
+                        if (latestRangeString !== initialRangeString) return;
 
                         // Create sync AbortController
                         syncAbortControllerRef.current = new AbortController();
@@ -513,6 +528,9 @@ export const useDataSync = ({
                 addNotification("Could not load data from Firebase.", "error");
                 setIsLoading(false);
                 setSyncState(null);
+                // Allow a later Apply action to retry even if initial loading failed.
+                initialLoadCompleteRef.current = true;
+                setInitialLoadComplete(true);
             }
         };
 
@@ -527,12 +545,12 @@ export const useDataSync = ({
     // --- Effect: Fetch Data on Range Change ---
     useEffect(() => {
         // Build current date range string
-        const currentDateRangeString = `${filterDateRange.from}|${filterDateRange.to}`;
+        const currentDateRangeString = `${filterDateRange.from}|${filterDateRange.to}|${timeZone}`;
 
         // Skip if:
         // 1. Initial load hasn't completed yet
         // 2. Date range hasn't actually changed
-        if (!initialLoadCompleteRef.current) {
+        if (!initialLoadCompleteRef.current || !initialLoadComplete) {
             return;
         }
 
@@ -664,7 +682,7 @@ export const useDataSync = ({
         return () => {
             controller.abort();
         };
-    }, [filterDateRange, user, timeZone, teamId]); // Only depend on actual data values, not functions
+    }, [filterDateRange, user, timeZone, teamId, initialLoadComplete]); // Retry queued range changes after initial load finishes
 
     // --- Core Logic: Manual Cost Resync ---
     const resyncCostsManual = useCallback(async () => {
