@@ -21,6 +21,7 @@ interface DesignRow {
   position: string;
   design: string;
   design_dst: string;
+  design_pdf: string;
   glitterColors: string;
   yarnColors: string;
   fabricPatterns: string;
@@ -38,7 +39,7 @@ interface ItemState {
 }
 
 const emptyDesign = (position = ''): DesignRow => ({
-  position, design: '', design_dst: '', glitterColors: '', yarnColors: '', fabricPatterns: '',
+  position, design: '', design_dst: '', design_pdf: '', glitterColors: '', yarnColors: '', fabricPatterns: '',
 });
 
 // Their API expects the full country name.
@@ -147,6 +148,7 @@ const TpEmbOrderForm: React.FC<{ record: Record; onBack: () => void }> = ({ reco
         if (!d.position.trim()) return setSubmitError(`Item ${i + 1}: position is required`);
         if (!isUrl(d.design)) return setSubmitError(`Item ${i + 1}: design URL is required`);
         if (d.design_dst.trim() && !isUrl(d.design_dst)) return setSubmitError(`Item ${i + 1}: DST must be a URL`);
+        if (d.design_pdf.trim() && !isUrl(d.design_pdf)) return setSubmitError(`Item ${i + 1}: PDF must be a URL`);
       }
     }
     for (const k of ['name', 'line1', 'city', 'state', 'zip', 'country'] as const) {
@@ -172,6 +174,7 @@ const TpEmbOrderForm: React.FC<{ record: Record; onBack: () => void }> = ({ reco
           position: d.position.trim(),
           design: d.design.trim(),
           design_dst: d.design_dst.trim(),
+          design_pdf: d.design_pdf.trim(),
           glitterColors: d.glitterColors.trim(),
           yarnColors: d.yarnColors.trim(),
           fabricPatterns: d.fabricPatterns.trim(),
@@ -291,12 +294,15 @@ const TpEmbOrderForm: React.FC<{ record: Record; onBack: () => void }> = ({ reco
                         <input value={d.position} onChange={e => patchDesign(idx, di, { position: e.target.value })} className={inputCls} />
                       )}
                     </div>
-                    <DesignUrlField className="col-span-2 md:col-span-5" label="Design URL" value={d.design}
+                    <DesignUrlField className="col-span-2 md:col-span-4" label="Design URL" value={d.design}
                       onChange={v => patchDesign(idx, di, { design: v })}
                       onPick={() => setPickTarget({ apply: url => patchDesign(idx, di, { design: url }) })} />
-                    <DesignUrlField className="col-span-2 md:col-span-5" label="DST URL" value={d.design_dst}
+                    <DesignUrlField className="col-span-2 md:col-span-3" label="DST URL" value={d.design_dst}
                       onChange={v => patchDesign(idx, di, { design_dst: v })}
                       onPick={() => setPickTarget({ apply: url => patchDesign(idx, di, { design_dst: url }) })} />
+                    <DesignUrlField className="col-span-2 md:col-span-3" label="PDF URL" value={d.design_pdf}
+                      onChange={v => patchDesign(idx, di, { design_pdf: v })}
+                      onPick={() => setPickTarget({ apply: url => patchDesign(idx, di, { design_pdf: url }) })} />
                     {([['glitterColors', 'Glitter colors'], ['yarnColors', 'Yarn colors'], ['fabricPatterns', 'Fabric patterns']] as [keyof DesignRow, string][]).map(([k, label]) => (
                       <div key={k} className="md:col-span-3">
                         <label className={labelCls}>{label}</label>
