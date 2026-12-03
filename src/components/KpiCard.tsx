@@ -4,6 +4,7 @@ import { KpiValue } from '../types';
 interface KpiCardProps {
   title: string;
   value: KpiValue | { [currency: string]: KpiValue };
+  onClick?: () => void;
 }
 
 // Icons mapping based on title
@@ -73,12 +74,19 @@ const getIcon = (title: string) => {
   );
 }
 
-const KpiCard: React.FC<KpiCardProps> = ({ title, value }) => {
+const KpiCard: React.FC<KpiCardProps> = ({ title, value, onClick }) => {
   const icon = getIcon(title);
   const isSimpleValue = 'value' in value && typeof value.value === 'string';
 
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-md transition-shadow duration-200 card-hover dark:border-gray-700 dark:bg-gray-800">
+    <div
+      className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-md transition duration-200 dark:border-gray-700 dark:bg-gray-800 ${onClick ? 'cursor-pointer hover:border-blue-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500' : 'card-hover'}`}
+      onClick={onClick}
+      onKeyDown={onClick ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(); } } : undefined}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `View ${title} details` : undefined}
+    >
       <div className="flex-shrink-0 self-start">
         {icon}
       </div>

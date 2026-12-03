@@ -4,6 +4,7 @@ import { SellerRankRow } from '../types';
 
 interface SellerRankingProps {
     sellers: SellerRankRow[];
+    onFundsClick?: (seller?: string) => void;
 }
 
 // Medal-style rank colors (gold / silver / bronze), gray for the rest.
@@ -51,7 +52,7 @@ const sumCurrencyDisplays = (displays: Array<string | undefined>): string => {
 const thBase = 'px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap';
 const tdBase = 'px-3 py-3 text-sm whitespace-nowrap';
 
-const SellerRanking: React.FC<SellerRankingProps> = ({ sellers }) => {
+const SellerRanking: React.FC<SellerRankingProps> = ({ sellers, onFundsClick }) => {
     // Funds / Cost columns only appear when the data carries them (permission-gated upstream).
     const showFunds = sellers.some(s => s.funds !== undefined);
     const showCost = sellers.some(s => s.cost !== undefined);
@@ -117,7 +118,13 @@ const SellerRanking: React.FC<SellerRankingProps> = ({ sellers }) => {
                                         <td className={`${tdBase} text-right text-gray-700 dark:text-gray-300 tabular-nums`}>{s.items.toLocaleString()}</td>
                                         <td className={`${tdBase} text-right font-semibold text-gray-900 dark:text-white tabular-nums`}>{s.revenue.display}</td>
                                         <td className={`${tdBase} text-right font-semibold text-sky-700 dark:text-sky-300 tabular-nums`}>{s.net.display}</td>
-                                        {showFunds && <td className={`${tdBase} text-right text-gray-700 dark:text-gray-300 tabular-nums`}>{s.funds?.display ?? '--'}</td>}
+                                        {showFunds && (
+                                            <td className={`${tdBase} text-right tabular-nums`}>
+                                                <button type="button" onClick={() => onFundsClick?.(s.seller)} disabled={!onFundsClick || !s.funds || s.funds.display === '--'} className="font-medium text-gray-700 hover:text-blue-600 hover:underline disabled:cursor-default disabled:text-gray-400 disabled:no-underline dark:text-gray-300 dark:hover:text-blue-300">
+                                                    {s.funds?.display ?? '--'}
+                                                </button>
+                                            </td>
+                                        )}
                                         {showCost && <td className={`${tdBase} text-right text-gray-700 dark:text-gray-300 tabular-nums`}>{s.cost != null ? `$${s.cost.toFixed(2)}` : '--'}</td>}
                                         {showProfit && (
                                             <td className={`${tdBase} text-right font-semibold tabular-nums ${s.profit != null && s.profit < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-300'}`}>
@@ -141,7 +148,11 @@ const SellerRanking: React.FC<SellerRankingProps> = ({ sellers }) => {
                                 <td className={`${tdBase} text-right font-bold text-gray-900 dark:text-white tabular-nums`}>{totals.items.toLocaleString()}</td>
                                 <td className={`${tdBase} text-right font-bold text-gray-900 dark:text-white tabular-nums`}>{totals.revenue}</td>
                                 <td className={`${tdBase} text-right font-bold text-sky-700 dark:text-sky-300 tabular-nums`}>{totals.net}</td>
-                                {showFunds && <td className={`${tdBase} text-right font-bold text-gray-900 dark:text-white tabular-nums`}>{totals.funds}</td>}
+                                {showFunds && (
+                                    <td className={`${tdBase} text-right font-bold tabular-nums`}>
+                                        <button type="button" onClick={() => onFundsClick?.()} disabled={!onFundsClick || totals.funds === '--'} className="font-bold text-gray-900 hover:text-blue-600 hover:underline disabled:cursor-default disabled:no-underline dark:text-white dark:hover:text-blue-300">{totals.funds}</button>
+                                    </td>
+                                )}
                                 {showCost && <td className={`${tdBase} text-right font-bold text-gray-900 dark:text-white tabular-nums`}>{money(totals.cost)}</td>}
                                 {showProfit && (
                                     <td className={`${tdBase} text-right font-bold tabular-nums ${totals.profit < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-300'}`}>

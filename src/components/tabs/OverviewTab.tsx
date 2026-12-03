@@ -10,6 +10,8 @@ import DataTable from '../DataTable';
 import OverviewChart from '../OverviewChart';
 import SummaryChart from '../SummaryChart';
 import SellerRanking from '../SellerRanking';
+import FundsDetailModal from '../FundsDetailModal';
+import { useUI } from '../../contexts/UIContext';
 
 interface OverviewTabProps {
     processedData: ProcessedData;
@@ -18,7 +20,9 @@ interface OverviewTabProps {
 }
 
 const OverviewTab: React.FC<OverviewTabProps> = ({ processedData, isSingleDay, handleViewDayDetails }) => {
-    const { role, permissions } = useDashboard();
+    const { role, permissions, records, accounts } = useDashboard();
+    const { timeZone, filterDateRange } = useUI();
+    const [fundsSeller, setFundsSeller] = React.useState<string | null>(null);
     const isOwner = role === 'owner';
     const canViewFunds = isOwner || permissions.viewFunds;
     const canViewCost = isOwner || (permissions.viewCost ?? permissions.viewFulfill);
@@ -40,7 +44,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({ processedData, isSingleDay, h
                 <KpiCard title="Total Orders" value={kpiValues.orders} />
                 <KpiCard title="Profit" value={kpiValues.profit} />
                 <KpiCard title="Revenue" value={kpiValues.revenue} />
-                <KpiCard title="Funds" value={kpiValues.funds} />
+                <KpiCard title="Funds" value={kpiValues.funds} onClick={canViewFunds ? () => setFundsSeller('') : undefined} />
                 <KpiCard title="Cost" value={kpiValues.cost} />
             </div>
 
@@ -64,7 +68,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({ processedData, isSingleDay, h
             {/* 3. Detailed Tables */}
             <div className="space-y-6">
                 {/* Seller Ranking (all shop metrics + total items) */}
-                <SellerRanking sellers={processedData.summary.sellerRanking || []} />
+                <SellerRanking sellers={processedData.summary.sellerRanking || []} onFundsClick={canViewFunds ? seller => setFundsSeller(seller || '') : undefined} />
 
                 {/* Daily Breakdown (Card View) - Hide if single day */}
                 {!isSingleDay && (
@@ -87,6 +91,17 @@ const OverviewTab: React.FC<OverviewTabProps> = ({ processedData, isSingleDay, h
                     </div>
                 )}
             </div>
+
+            {fundsSeller !== null && (
+                <FundsDetailModal
+                    records={records}
+                    accounts={accounts}
+                    timeZone={timeZone}
+                    dateRange={filterDateRange}
+                    initialSeller={fundsSeller || undefined}
+                    onClose={() => setFundsSeller(null)}
+                />
+            )}
         </div>
     );
 };
