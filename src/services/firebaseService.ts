@@ -292,12 +292,26 @@ export const getRecordsForDateRange = async (
   endDate: string,
   timeZone: string
 ): Promise<Record[]> => {
-  const qs = new URLSearchParams({
+  const baseParams = new URLSearchParams({
     from: dayBound(startDate, timeZone, false),
     to: dayBound(endDate, timeZone, true),
+    limit: '10000',
   });
-  const { records } = await api.get<{ records: any[] }>(`/api/records?${qs.toString()}`);
-  return records.map(mapRecord);
+
+  const allRecords: any[] = [];
+  let cursor: string | null = null;
+
+  // Date ranges can contain more than the API's per-request limit. Read every
+  // page so long-range statistics never silently use a partial dataset.
+  do {
+    const params = new URLSearchParams(baseParams);
+    if (cursor) params.set('cursor', cursor);
+    const page = await api.get<{ records: any[]; nextCursor?: string | null }>(`/api/records?${params.toString()}`);
+    allRecords.push(...page.records);
+    cursor = page.nextCursor || null;
+  } while (cursor);
+
+  return allRecords.map(mapRecord);
 };
 
 export const getAllRecordsForAccount = async (

@@ -14,7 +14,6 @@ import {
     getAccountsFromFirebase,
     getManualCosts,
 } from '../services/firebaseService';
-import { splitDateRange } from '../utils/dateChunking';
 import { fetchCostsForRecords } from '../services/fulfillmentService';
 import type { User } from './useAuthLogic';
 
@@ -430,8 +429,18 @@ export const useDataSync = ({
                 }
 
                 setAllAccounts(fbAccounts);
-                setRecords(initialDisplayRecords);
                 setManualCosts(manualCostEntries);
+
+                // The URL range may change while the initial request is in
+                // flight. Never publish records fetched for an older range.
+                const latestRange = rangeQueryRef.current;
+                const latestRangeString = `${latestRange.from}|${latestRange.to}|${latestRange.timeZone}`;
+                if (latestRangeString === initialRangeString) {
+                    setRecords(initialDisplayRecords);
+                } else {
+                    setRecords([]);
+                    dateRangeStringRef.current = initialRangeString;
+                }
 
                 // IMPORTANT: Set loading to false immediately so UI displays data
                 setIsLoading(false);
@@ -598,62 +607,28 @@ export const useDataSync = ({
             }
 
             try {
-                // Helper: Get timezone offset string
-                const getTimezoneOffsetString = (tz: string, dateStr: string): string => {
-                    try {
-                        const d = new Date(dateStr + "T12:00:00Z");
-                        const formatter = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' });
-                        const parts = formatter.formatToParts(d);
-                        const gmtPart = parts.find(p => p.type === 'timeZoneName');
-                        return gmtPart ? gmtPart.value.replace('GMT', '') : '+00:00';
-                    } catch { return '+00:00'; }
-                };
-
-                // Helper: Fetch records in parallel chunks
-                const fetchParallel = async (startStr: string, endStr: string, tz: string): Promise<Record[]> => {
+                const fetchRange = async (startStr: string, endStr: string, tz: string): Promise<Record[]> => {
                     if (signal.aborted) return [];
-
-                    const sOffset = getTimezoneOffsetString(tz, startStr);
-                    const eOffset = getTimezoneOffsetString(tz, endStr);
-
-                    const startDate = new Date(`${startStr}T00:00:00.000${sOffset}`);
-                    const endDate = new Date(`${endStr}T23:59:59.999${eOffset}`);
-
-                    const chunks = splitDateRange(startDate, endDate);
-
-                    // Parallel Requests
-                    const chunkPromises = chunks.map(async (chunk) => {
-                        if (signal.aborted) return [];
-                        return await getRecordsForDateRange(
-                            teamId,
-                            chunk.start.toISOString(),
-                            chunk.end.toISOString(),
-                            'UTC'
-                        );
-                    });
-
-                    const results = await Promise.all(chunkPromises);
-
-                    if (signal.aborted) return [];
-
-                    // Merge and sort
-                    const merged = results.flat();
-                    return merged.sort((a, b) => {
+                    const fetched = await getRecordsForDateRange(teamId, startStr, endStr, tz);
+                    return fetched.sort((a, b) => {
                         if (b.dt_local < a.dt_local) return -1;
                         if (b.dt_local > a.dt_local) return 1;
                         return 0;
                     });
                 };
 
-                const currentRecordsPromise = fetchParallel(filterDateRange.from, filterDateRange.to, timeZone);
+                const requestedRangeKey = `${filterDateRange.from}|${filterDateRange.to}|${timeZone}`;
+                const currentRecordsPromise = fetchRange(filterDateRange.from, filterDateRange.to, timeZone);
                 const previousRecordsPromise = shouldFetchPrevious && previousRange
-                    ? fetchParallel(previousRange.from, previousRange.to, timeZone)
+                    ? fetchRange(previousRange.from, previousRange.to, timeZone)
                     : Promise.resolve(null);
 
                 const [fbRecords, prevRecords] = await Promise.all([currentRecordsPromise, previousRecordsPromise]);
 
                 // RACE CONDITION CHECK: Verify this is still the latest request
-                if (signal.aborted || requestId !== fetchRequestIdRef.current) {
+                const latestRange = rangeQueryRef.current;
+                const latestRangeKey = `${latestRange.from}|${latestRange.to}|${latestRange.timeZone}`;
+                if (signal.aborted || requestId !== fetchRequestIdRef.current || latestRangeKey !== requestedRangeKey) {
                     console.log(`[fetchDataForRange] Ignoring stale request #${requestId} (current: #${fetchRequestIdRef.current})`);
                     return;
                 }

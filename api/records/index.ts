@@ -132,7 +132,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         where,
         take,
         ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-        orderBy: updatedSinceDate ? { updatedAt: 'asc' } : { dtLocal: 'desc' },
+        orderBy: updatedSinceDate
+          ? [{ updatedAt: 'asc' }, { id: 'asc' }]
+          : [{ dtLocal: 'desc' }, { id: 'desc' }],
       });
 
       return res.status(200).json({
