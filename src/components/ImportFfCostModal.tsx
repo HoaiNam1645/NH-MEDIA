@@ -195,7 +195,6 @@ const ImportFfCostModal: React.FC<Props> = ({ onClose, onImported }) => {
               <p className="text-sm text-gray-700 dark:text-gray-200">
                 Đã cập nhật FF cost cho {result.matched.length} đơn, tổng {money(result.matchedCost)}.
                 {result.matched.filter((m) => m.oldCost != null && m.oldCost !== m.cost).length > 0 && ` Thay thế FF cost cũ của ${result.matched.filter((m) => m.oldCost != null && m.oldCost !== m.cost).length} đơn.`}
-                {result.matched.some((m) => m.mergedFrom.length > 0) && ` Gộp ${result.matched.reduce((n, m) => n + m.mergedFrom.length, 0)} mã có hậu tố vào đơn gốc.`}
               </p>
               {result.unmatched.length > 0 && (
                 <>

@@ -5,9 +5,9 @@
 // The client parses the Excel file and sends one row per sheet line. Lines are
 // grouped by Order ID and their costs summed (one line per item), then written
 // to Record.costTotal of the matching ORDER records (same team, exact Order ID).
-// IDs with a reprint suffix (e.g. 4235486254CA, 4227496395A, 4221110496.1) that
-// don't match exactly are folded into their base order (leading digits) when
-// that order exists. The summed cost REPLACES any existing costTotal.
+// Only exact numeric Order IDs are eligible. Reprint/test suffixes such as CA,
+// A, .1 or _test are reported as unmatched and never folded into a base order.
+// The summed cost REPLACES any existing costTotal.
 // dryRun=true only reports matched / unmatched without writing anything.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -40,8 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       parsed.push({ orderId, cost });
     }
     if (parsed.length === 0) return badRequest(res, 'Không tìm thấy dòng nào có Order Id và total cost hợp lệ');
-    const baseOf = (id: string) => (id.match(/^\d+/)?.[0] ?? id);
-    const lookupIds = [...new Set(parsed.flatMap((p) => [p.orderId, baseOf(p.orderId)]))];
+    const exactOrderIds = [...new Set(parsed.filter((p) => /^\d+$/.test(p.orderId)).map((p) => p.orderId))];
 
     const visibleAccounts = await visibleAccountEmails(auth);
     const records = await prisma.record.findMany({
@@ -49,7 +48,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         teamId: auth.teamId,
         kind: 'ORDER',
         deletedAt: null,
-        orderId: { in: lookupIds },
+        orderId: { in: exactOrderIds },
         ...(visibleAccounts ? { accountEmail: { in: visibleAccounts } } : {}),
       },
       select: { id: true, orderId: true, costTotal: true },
@@ -63,14 +62,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       recordsById.set(r.orderId, list);
     }
 
-    // Resolve each sheet line to an order: exact ID first, then its base ID.
+    // Group exact sheet IDs only. Non-numeric suffix variants remain unmatched.
     const costById = new Map<string, { cost: number; lines: number; mergedFrom: string[] }>();
     for (const p of parsed) {
-      const key = recordsById.has(p.orderId) ? p.orderId : recordsById.has(baseOf(p.orderId)) ? baseOf(p.orderId) : p.orderId;
+      const key = p.orderId;
       const cur = costById.get(key) || { cost: 0, lines: 0, mergedFrom: [] };
       cur.cost += p.cost;
       cur.lines += 1;
-      if (key !== p.orderId && !cur.mergedFrom.includes(p.orderId)) cur.mergedFrom.push(p.orderId);
       costById.set(key, cur);
     }
     const ids = [...costById.keys()];
