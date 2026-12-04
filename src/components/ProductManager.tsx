@@ -20,6 +20,7 @@ import {
   deleteCategory,
 } from '../services/categoryService';
 import ImagePreviewModal from './ImagePreviewModal';
+import TemuExportModal from './TemuExportModal';
 
 const PAGE_SIZE = 20;
 const UPLOAD_CHUNK = 4; // images per upload request (keeps payload under server limit)
@@ -74,11 +75,17 @@ const DriveIcon = ({ className = 'h-5 w-5' }: IconProps) => (
     <path fill="#FBBC04" d="M42 24L30 10H18l14 24z" opacity=".75" />
   </svg>
 );
+const ExportIcon = ({ className = 'h-4 w-4' }: IconProps) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+  </svg>
+);
 
 /* ---------- Root: routes to the right level ---------- */
 const ProductManager: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const routeState = location.state as { from?: string } | null;
 
   const parts = location.pathname.split('/').filter(Boolean); // ['products','c',catId,'f',prodId]
   const isOpen = parts[0] === 'products';
@@ -86,19 +93,40 @@ const ProductManager: React.FC = () => {
   const prodId = parts[3] === 'f' ? parts[4] : undefined;
   const level: 1 | 2 | 3 = prodId ? 3 : catId ? 2 : 1;
 
+  useEffect(() => {
+    if (isOpen) return;
+    const currentPath = `${location.pathname}${location.search}${location.hash}`;
+    if (currentPath && !currentPath.startsWith('/products')) {
+      sessionStorage.setItem('productsUploadReturnTo', currentPath);
+    }
+  }, [isOpen, location.pathname, location.search, location.hash]);
+
+  const navigateWithinProducts = useCallback((to: string) => {
+    navigate(to, { state: routeState || undefined });
+  }, [navigate, routeState]);
+
+  const closeProducts = useCallback(() => {
+    const from = routeState?.from || sessionStorage.getItem('productsUploadReturnTo');
+    if (from && !from.startsWith('/products')) {
+      navigate(from, { replace: true });
+      return;
+    }
+    navigate('/overview', { replace: true });
+  }, [navigate, routeState]);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-gray-50 dark:bg-gray-900 overflow-y-auto">
-      {level === 1 && <CategoriesView navigate={navigate} />}
-      {level === 2 && <FoldersView categoryId={catId!} navigate={navigate} />}
-      {level === 3 && <MockupsView categoryId={catId!} productId={prodId!} navigate={navigate} />}
+      {level === 1 && <CategoriesView navigate={navigateWithinProducts} onClose={closeProducts} />}
+      {level === 2 && <FoldersView categoryId={catId!} navigate={navigateWithinProducts} onClose={closeProducts} />}
+      {level === 3 && <MockupsView categoryId={catId!} productId={prodId!} navigate={navigateWithinProducts} onClose={closeProducts} />}
     </div>
   );
 };
 
 /* ---------- Header / breadcrumb ---------- */
-const Header: React.FC<{ crumbs: { label: string; to?: string }[]; navigate: (to: string) => void }> = ({ crumbs, navigate }) => (
+const Header: React.FC<{ crumbs: { label: string; to?: string }[]; navigate: (to: string) => void; onClose: () => void }> = ({ crumbs, navigate, onClose }) => (
   <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex items-center justify-between">
     <div className="flex items-center gap-2 text-sm">
       {crumbs.map((c, i) => (
@@ -112,14 +140,14 @@ const Header: React.FC<{ crumbs: { label: string; to?: string }[]; navigate: (to
         </span>
       ))}
     </div>
-    <button onClick={() => navigate('/')} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500">
+    <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500">
       <CloseIcon />
     </button>
   </div>
 );
 
 /* ---------- LEVEL 1: Categories ---------- */
-const CategoriesView: React.FC<{ navigate: (to: string) => void }> = ({ navigate }) => {
+const CategoriesView: React.FC<{ navigate: (to: string) => void; onClose: () => void }> = ({ navigate, onClose }) => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [uncategorized, setUncategorized] = useState(0);
   const [newName, setNewName] = useState('');
@@ -158,7 +186,7 @@ const CategoriesView: React.FC<{ navigate: (to: string) => void }> = ({ navigate
 
   return (
     <>
-      <Header crumbs={[{ label: 'Products' }]} navigate={navigate} />
+      <Header crumbs={[{ label: 'Products' }]} navigate={navigate} onClose={onClose} />
       <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
 
@@ -200,7 +228,7 @@ const CategoriesView: React.FC<{ navigate: (to: string) => void }> = ({ navigate
 };
 
 /* ---------- LEVEL 2: Folders in a category ---------- */
-const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void }> = ({ categoryId, navigate }) => {
+const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void; onClose: () => void }> = ({ categoryId, navigate, onClose }) => {
   const [categoryName, setCategoryName] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
@@ -210,6 +238,7 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
   const [newFolder, setNewFolder] = useState('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const apiCategoryId = categoryId === 'uncategorized' ? 'none' : categoryId;
 
@@ -249,7 +278,7 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
 
   return (
     <>
-      <Header crumbs={[{ label: 'Products', to: '/products' }, { label: categoryName }]} navigate={navigate} />
+      <Header crumbs={[{ label: 'Products', to: '/products' }, { label: categoryName }]} navigate={navigate} onClose={onClose} />
       <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
 
@@ -259,6 +288,14 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
             className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white flex-1 max-w-sm" />
           <button onClick={create} disabled={creating || !newFolder.trim()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
             <FolderPlusIcon /> {creating ? 'Creating…' : 'New Folder'}
+          </button>
+          <button
+            onClick={() => setShowExportModal(true)}
+            disabled={total === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            title="Export to Temu"
+          >
+            <ExportIcon /> Export Temu
           </button>
         </div>
 
@@ -295,12 +332,19 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
           )}
         </div>
       </div>
+
+      <TemuExportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        categoryId={categoryId}
+        categoryName={categoryName}
+      />
     </>
   );
 };
 
 /* ---------- LEVEL 3: Mockups in a folder ---------- */
-const MockupsView: React.FC<{ categoryId: string; productId: string; navigate: (to: string) => void }> = ({ categoryId, productId, navigate }) => {
+const MockupsView: React.FC<{ categoryId: string; productId: string; navigate: (to: string) => void; onClose: () => void }> = ({ categoryId, productId, navigate, onClose }) => {
   const [product, setProduct] = useState<Product | null>(null);
   const [categoryName, setCategoryName] = useState('');
   const [images, setImages] = useState<ProductImage[]>([]);
@@ -393,7 +437,7 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; navigate: (
   if (!product) {
     return (
       <>
-        <Header crumbs={[{ label: 'Products', to: '/products' }]} navigate={navigate} />
+        <Header crumbs={[{ label: 'Products', to: '/products' }]} navigate={navigate} onClose={onClose} />
         <p className="text-gray-500 p-6">{error || 'Loading…'}</p>
       </>
     );
@@ -408,6 +452,7 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; navigate: (
           { label: title || 'Product' },
         ]}
         navigate={navigate}
+        onClose={onClose}
       />
       <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
         {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg">{error}</div>}
