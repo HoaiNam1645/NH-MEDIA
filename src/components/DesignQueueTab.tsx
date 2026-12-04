@@ -73,6 +73,7 @@ const DesignQueueTab: React.FC<{
     try { localStorage.setItem('designQueue.activeView', view); } catch { /* ignore */ }
   };
   const [search, setSearch] = useState('');
+  const [uploaderFilter, setUploaderFilter] = useState('all');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [pendingTask, setPendingTask] = useState<DesignTask | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -127,13 +128,20 @@ const DesignQueueTab: React.FC<{
   const tasksWithFolders = useMemo(() => tasks.map((task) => {
     const match = preferredDesignProduct(products || [], task.designItemKey);
     const hasDesignFiles = (match ? designFileCountOf(match) : 0) > 0;
+    const designUploader = hasDesignFiles
+      ? (match?.fileUploadedByEmail || match?.createdByEmail || '')
+      : (match?.createdByEmail || '');
     const overdueAnchor = match?.createdAt || task.requestedAt || task.dtLocal;
     const anchorTime = new Date(overdueAnchor).getTime();
     const overdueMs = !hasDesignFiles && !TERMINAL_STATUSES.has(task.status) && Number.isFinite(anchorTime)
       ? Math.max(0, designClock - anchorTime - DESIGN_OVERDUE_MS)
       : 0;
-    return { ...task, match, overdueMs, hasDesignFiles };
+    return { ...task, match, overdueMs, hasDesignFiles, designUploader };
   }), [tasks, products, designClock]);
+
+  const designUploaders = useMemo(() => [...new Set(tasksWithFolders
+    .map((task) => task.designUploader)
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [tasksWithFolders]);
 
   const missingTasks = useMemo(() => tasksWithFolders.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [tasksWithFolders]);
   const overdueTasks = useMemo(() => tasksWithFolders.filter((task) => task.overdueMs > 0), [tasksWithFolders]);
@@ -156,9 +164,10 @@ const DesignQueueTab: React.FC<{
   const visibleTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
     return activeTasks
+      .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query))
       .sort((a, b) => new Date(b.dtLocal).getTime() - new Date(a.dtLocal).getTime());
-  }, [activeTasks, search]);
+  }, [activeTasks, search, uploaderFilter]);
 
   const openDesign = (task: DesignTask) => {
     const params = new URLSearchParams({ designOrder: task.recordId, designItem: task.designItemKey });
@@ -220,9 +229,15 @@ const DesignQueueTab: React.FC<{
                 <h1 className="mt-1 text-xl font-black tracking-tight md:text-2xl">Quản lý Design</h1>
                 <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Theo dõi tiến độ và phân loại Design theo từng item.</p>
               </div>
-              <div className="relative w-full lg:w-96">
-                <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm order, sản phẩm, shop..." className="h-10 w-full rounded-md border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-blue-900/40" />
+              <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+                <select value={uploaderFilter} onChange={(event) => setUploaderFilter(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40 sm:w-64" aria-label="Lọc theo người up Design">
+                  <option value="all">Tất cả người up Design</option>
+                  {designUploaders.map((email) => <option key={email} value={email}>{email}</option>)}
+                </select>
+                <div className="relative w-full lg:w-96">
+                  <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm order, sản phẩm, shop..." className="h-10 w-full rounded-md border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-blue-900/40" />
+                </div>
               </div>
             </div>
           </div>
@@ -250,7 +265,7 @@ const DesignQueueTab: React.FC<{
             <h2 className="text-base font-black text-slate-900 dark:text-white">{currentView.label}</h2>
             <span className="text-sm text-slate-500 dark:text-gray-400">{visibleTasks.length} item</span>
           </div>
-          {search && <button type="button" onClick={() => setSearch('')} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa tìm kiếm</button>}
+          {(search || uploaderFilter !== 'all') && <button type="button" onClick={() => { setSearch(''); setUploaderFilter('all'); }} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
         </div>
 
         {products === null ? (
@@ -313,6 +328,7 @@ const DesignQueueTab: React.FC<{
                         {task.hasDesignFiles ? 'Đã hoàn thành' : task.match ? 'Đã có folder' : 'Chưa có folder'}
                       </span>
                     </div>
+                    {task.designUploader && <p className="truncate pt-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300" title={task.designUploader}>Up Design: {task.designUploader}</p>}
                   </div>
                   <div className="flex gap-2 border-t border-slate-100 p-2.5 dark:border-gray-700">
                     <button type="button" onClick={() => onViewOrderDetails(task.recordId)} className="h-9 flex-1 rounded-md border border-slate-200 px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">Xem đơn</button>

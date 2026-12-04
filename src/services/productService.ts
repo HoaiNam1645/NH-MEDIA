@@ -52,6 +52,7 @@ export interface Product {
   createdAt: string;
   updatedAt: string;
   createdByEmail?: string | null;
+  fileUploadedByEmail?: string | null;
   designLinks: ProductDesignLink[];
 }
 
@@ -158,6 +159,7 @@ function normalize(p: any): Product {
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     createdByEmail: p.createdByEmail ?? null,
+    fileUploadedByEmail: p.fileUploadedByEmail ?? null,
     designLinks: Array.isArray(p.designLinks) ? p.designLinks.map((link: any) => ({
       id: link.id,
       productId: link.productId ?? p.id,

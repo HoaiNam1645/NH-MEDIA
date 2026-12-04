@@ -241,6 +241,7 @@ model Product {
   status      ProductStatus @default(DRAFT)
   source      String?       // 'local' | 'drive'
   createdById String?
+  fileUploadedById String?  // user who most recently changed the design files
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -251,6 +252,7 @@ model Product {
   @@index([teamId, createdAt])
   @@index([teamId, status])
   @@index([teamId, categoryId])
+  @@index([teamId, fileUploadedById])
 }
 
 // Permanent item-to-folder links. A folder may serve many order items, while

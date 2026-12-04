@@ -24,9 +24,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           : Prisma.empty;
         const rows = await prisma.$queryRaw<Array<{
           id: string; categoryId: string | null; title: string | null; listingTitle: string | null;
-          status: string; source: string | null; createdAt: Date; updatedAt: Date; imageCount: bigint | number | null;
+          status: string; source: string | null; createdById: string | null; fileUploadedById: string | null;
+          createdAt: Date; updatedAt: Date; imageCount: bigint | number | null;
         }>>(Prisma.sql`
-          SELECT p.id, p.categoryId, p.title, p.listingTitle, p.status, p.source, p.createdAt, p.updatedAt,
+          SELECT p.id, p.categoryId, p.title, p.listingTitle, p.status, p.source,
+                 p.createdById, p.fileUploadedById, p.createdAt, p.updatedAt,
                  JSON_LENGTH(p.images) AS imageCount
           FROM Product p
           WHERE p.teamId = ${auth.teamId} ${creatorFilter}
@@ -43,10 +45,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           list.push(link);
           linksByProduct.set(link.productId, list);
         }
+        const emailById = await emailsByUserIds(rows.flatMap((r) => [r.createdById, r.fileUploadedById]));
         return res.status(200).json({
           products: rows.map((r) => ({
             ...r,
             imageCount: Number(r.imageCount ?? 0),
+            createdByEmail: r.createdById ? emailById.get(r.createdById) ?? null : null,
+            fileUploadedByEmail: r.fileUploadedById ? emailById.get(r.fileUploadedById) ?? null : null,
             designLinks: linksByProduct.get(r.id) ?? [],
           })),
         });
@@ -81,11 +86,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         prisma.product.count({ where }),
       ]);
 
-      const emailById = await emailsByUserIds(products.map((pr) => pr.createdById));
+      const emailById = await emailsByUserIds(products.flatMap((pr) => [pr.createdById, pr.fileUploadedById]));
       return res.status(200).json({
         products: products.map((pr) => ({
           ...pr,
           createdByEmail: pr.createdById ? emailById.get(pr.createdById) ?? null : null,
+          fileUploadedByEmail: pr.fileUploadedById ? emailById.get(pr.fileUploadedById) ?? null : null,
         })),
         total,
         page: currentPage,
@@ -131,6 +137,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             images: images ?? [],
             status: STATUS.has(status) ? status : 'DRAFT',
             source: source || 'local',
+            fileUploadedById: Array.isArray(images) && images.length > 0 ? auth.userId : null,
           },
         });
         if (typeof source === 'string' && source.startsWith('design-item:')) {

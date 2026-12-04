@@ -44,7 +44,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (price !== undefined) data.price = price === '' || price == null ? null : Number(price);
       if (currency !== undefined) data.currency = currency;
       if (description !== undefined) data.description = description;
-      if (images !== undefined) data.images = images;
+      if (images !== undefined) {
+        data.images = images;
+        const previousFiles = Array.isArray(product.images) ? product.images as any[] : [];
+        const previousKeys = new Set(previousFiles.map((file) => String(file?.publicId || file?.url || '')));
+        const nextFiles = Array.isArray(images) ? images : [];
+        const addedFile = nextFiles.some((file: any) => !previousKeys.has(String(file?.publicId || file?.url || '')));
+        if (nextFiles.length === 0) data.fileUploadedById = null;
+        else if (addedFile) data.fileUploadedById = auth.userId;
+      }
       if (status !== undefined && STATUS.has(status)) data.status = status;
       if (categoryId !== undefined) data.categoryId = categoryId || null;
       if (source !== undefined && source !== product.source) {
