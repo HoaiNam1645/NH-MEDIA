@@ -16,6 +16,7 @@ import { requireAuth } from '../_lib/auth.js';
 import { visibleAccountEmails } from '../_lib/teamScope.js';
 import { badRequest, methodNotAllowed, serverError } from '../_lib/helpers.js';
 import { enrichEtsyFees, emailTaxOf } from '../_lib/etsyNet.js';
+import { syncEmailRefundTotal } from '../_lib/refundTotals.js';
 
 const num = (v: unknown): number => {
   if (v === null || v === undefined || v === '') return 0;
@@ -114,7 +115,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         orderId: { in: ids },
         ...(visibleAccounts ? { accountEmail: { in: visibleAccounts } } : {}),
       },
-      select: { id: true, orderId: true, details: true, orderStatus: true },
+      select: {
+        id: true,
+        teamId: true,
+        accountId: true,
+        accountEmail: true,
+        orderId: true,
+        details: true,
+        orderStatus: true,
+        refundAmount: true,
+      },
     });
 
     const updatedRecordIds: string[] = [];
@@ -135,6 +145,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         where: { id: rec.id },
         data,
       });
+
+      // Refund emails may arrive before the CSV. Recalculate after storing the
+      // authoritative buyer-paid total so full refunds are not capped pre-tax.
+      if (rec.orderStatus === 'REFUND' || rec.refundAmount !== null) {
+        await syncEmailRefundTotal({
+          teamId: rec.teamId,
+          orderId: rec.orderId,
+          accountId: rec.accountId,
+          accountEmail: rec.accountEmail,
+        });
+      }
       updatedRecordIds.push(rec.id);
       matchedOrderIds.add(rec.orderId);
     }
