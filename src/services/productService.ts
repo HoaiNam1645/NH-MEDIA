@@ -194,8 +194,41 @@ export async function fetchDesignProducts(): Promise<Product[]> {
   return products.map(normalize);
 }
 
-const normalizeText = (s?: string | null) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const normalizeText = (s?: string | null) => (s || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
 const tokenize = (s: string) => normalizeText(s).split(' ').filter((t) => t.length > 2);
+
+const scoreText = (query: string, text?: string | null): number => {
+  const q = normalizeText(query);
+  const value = normalizeText(text);
+  if (!q || !value) return 0;
+  if (value === q) return 1;
+  if (value.startsWith(q)) return 0.98;
+  if (value.includes(q)) return 0.96;
+
+  const queryTokens = tokenize(q);
+  const valueTokens = tokenize(value);
+  if (queryTokens.length === 0 || valueTokens.length === 0) return 0;
+  if (q.includes(value)) {
+    const containedCoverage = valueTokens.length / queryTokens.length;
+    return queryTokens.length <= 4 && containedCoverage < 0.75 ? containedCoverage * 0.6 : 0.94;
+  }
+
+  const valueSet = new Set(valueTokens);
+  const querySet = new Set(queryTokens);
+  const queryCoverage = queryTokens.filter((token) => valueSet.has(token)).length / queryTokens.length;
+  const folderCoverage = valueTokens.filter((token) => querySet.has(token)).length / valueTokens.length;
+
+  // A short folder-name search should match nearly every entered word. For a
+  // pasted Etsy title, a shorter folder name can still rank via folderCoverage.
+  if (queryTokens.length <= 4 && queryCoverage < 0.75) return queryCoverage * 0.6;
+  return (queryCoverage * 0.8) + (folderCoverage * 0.2);
+};
 
 /**
  * 0..1 relevance of a product for a query. Staff paste whole Etsy titles
@@ -204,28 +237,24 @@ const tokenize = (s: string) => normalizeText(s).split(' ').filter((t) => t.leng
  * or product words found in the query — whichever matches better.
  */
 export function scoreProduct(query: string, p: Product): number {
-  const q = normalizeText(query);
-  if (!q) return 0;
-  const hay = normalizeText([p.title, p.listingTitle, p.description].filter(Boolean).join(' '));
-  if (!hay) return 0;
-  if (hay.includes(q) || q.includes(hay)) return 1;
-
-  const qt = tokenize(query);
-  const ht = tokenize(hay);
-  if (qt.length === 0 || ht.length === 0) return 0;
-  const hSet = new Set(ht);
-  const qSet = new Set(qt);
-  const forward = qt.filter((t) => hSet.has(t)).length / qt.length;
-  const backward = ht.filter((t) => qSet.has(t)).length / ht.length;
-  return Math.max(forward, backward);
+  return Math.max(
+    scoreText(query, p.title),
+    scoreText(query, p.listingTitle) * 0.97,
+    scoreText(query, p.description) * 0.9,
+  );
 }
 
 /** Ranked matches for a free-text query (paste an order's product name here). */
 export function searchProducts(query: string, products: Product[], limit = 20): Product[] {
+  const normalizedQuery = normalizeText(query);
   return products
-    .map((p) => ({ p, s: scoreProduct(query, p) }))
-    .filter((r) => r.s >= 0.34)
-    .sort((a, b) => b.s - a.s)
+    .map((p) => ({
+      p,
+      s: scoreProduct(query, p),
+      titleDistance: Math.abs(normalizeText(p.title).length - normalizedQuery.length),
+    }))
+    .filter((r) => r.s >= 0.62)
+    .sort((a, b) => (b.s - a.s) || (a.titleDistance - b.titleDistance))
     .slice(0, limit)
     .map((r) => r.p);
 }
