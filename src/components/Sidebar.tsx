@@ -29,6 +29,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, toggleSidebar }) => {
     const {
         activeTab,
         handleTabClick,
+        getTabSearch,
         tabOrder,
         hiddenTabs,
         setIsAccountManagerOpen,
@@ -46,7 +47,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, toggleSidebar }) => {
     const fulfillSub = sectionParam === 'factory' || sectionParam === 'lemiex' ? 'factory' : 'overview';
     const [ffOpen, setFfOpen] = useState(currentSeg === 'fulfill');
     const navFulfill = (target: 'overview' | 'factory') => {
-        const p = new URLSearchParams(location.search);
+        const p = new URLSearchParams(currentSeg === 'fulfill' ? location.search : getTabSearch('Fulfill'));
         p.delete('day');
         p.delete('lmx');
         p.delete('fp');

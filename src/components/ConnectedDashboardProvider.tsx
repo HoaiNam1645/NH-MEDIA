@@ -11,7 +11,10 @@ interface ConnectedDashboardProviderProps {
 }
 
 const ConnectedDashboardProvider: React.FC<ConnectedDashboardProviderProps> = ({ user, userProfile, logout, children }) => {
-    const { timeZone, filterDateRange, selectedAccountId, searchTerm } = useUI();
+    const { activeTab, timeZone, filterDateRange, selectedAccountId, searchTerm } = useUI();
+    const processingSearchTerm = activeTab === 'Products' || activeTab === 'Support' || activeTab === 'Fulfill'
+        ? searchTerm
+        : '';
 
     return (
         <DashboardProvider
@@ -21,10 +24,11 @@ const ConnectedDashboardProvider: React.FC<ConnectedDashboardProviderProps> = ({
             permissions={userProfile.permissions || {}}
             allowedAccounts={userProfile.allowedAccounts || []}
             onLogout={logout}
+            activeTab={activeTab}
             timeZone={timeZone}
             filterDateRange={filterDateRange}
             selectedAccountId={selectedAccountId}
-            searchTerm={searchTerm}
+            searchTerm={processingSearchTerm}
         >
             {children}
         </DashboardProvider>

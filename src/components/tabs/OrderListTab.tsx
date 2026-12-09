@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, RefreshCw } from 'lucide-react';
 import LoadingSpinner from '../LoadingSpinner';
@@ -20,6 +20,7 @@ import { fetchListedIdeas } from '../../services/ideasService';
 import { useNotification } from '../../contexts/NotificationContext';
 import { DesignType, designRequestsOf, designTypeForItem, designTypesOf, preferredDesignProduct, designFileCountOf } from '../../utils/designItems';
 import { captureProductsReturnState, restoreProductsReturnScroll } from '../../utils/productReturnState';
+import { useUI } from '../../contexts/UIContext';
 
 const FACTORIES: { key: string; label: string }[] = [
     { key: 'lemiex', label: 'Lemiex' },
@@ -112,6 +113,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const { role, setRecords, accounts } = useDashboard();
+    const { getTabSearch } = useUI();
     const { addNotification } = useNotification();
     const [showGoogleSheetModal, setShowGoogleSheetModal] = useState(false);
     const [showOrderSelector, setShowOrderSelector] = useState(false);
@@ -128,10 +130,11 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     const [designClock, setDesignClock] = useState(() => Date.now());
     const [showOverdueDetails, setShowOverdueDetails] = useState(false);
     const [pendingDesign, setPendingDesign] = useState<{ productName: string; recordId: string; designItemKey: string; openAfterSave: boolean } | null>(null);
+    const recordById = useMemo(() => new Map(allRecords.filter(record => record.id).map(record => [record.id!, record])), [allRecords]);
 
-    const editRecord = editFor ? allRecords.find(r => r.id === editFor) || null : null;
+    const editRecord = editFor ? recordById.get(editFor) || null : null;
     const pendingDesignType = pendingDesign
-        ? designTypeForItem(allRecords.find(record => record.id === pendingDesign.recordId)?.details, pendingDesign.designItemKey)
+        ? designTypeForItem(recordById.get(pendingDesign.recordId)?.details, pendingDesign.designItemKey)
         : null;
     const rawOrderStatus = searchParams.get('orderStatus');
     const statusFilter: StatusFilter = rawOrderStatus === 'ALL' || rawOrderStatus === 'NO_TRACKING' || VISIBLE_ORDER_STATUSES.includes(rawOrderStatus as any)
@@ -141,7 +144,9 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     const factoryFilter = rawFactory === 'all' || rawFactory === 'unsent' || !!(rawFactory && FF_PREFIX[rawFactory])
         ? rawFactory
         : 'all';
-    const search = searchParams.get('orderQ') || '';
+    const searchParam = searchParams.get('orderQ') || '';
+    const [searchInput, setSearchInput] = useState(searchParam);
+    const deferredSearch = useDeferredValue(searchInput);
     const skuFilter = searchParams.get('sku') || '';
     const ffCodeFilter = (searchParams.get('ffCode') || '').toLowerCase();
 
@@ -162,9 +167,18 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
         updateOrderListParam('factory', value);
     }, [updateOrderListParam]);
 
-    const setSearch = useCallback((value: string) => {
-        updateOrderListParam('orderQ', value.trim() ? value : null, true);
-    }, [updateOrderListParam]);
+    useEffect(() => {
+        if (searchParam !== searchInput) setSearchInput(searchParam);
+        // Only react to browser navigation/external URL changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParam]);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            updateOrderListParam('orderQ', searchInput.trim() ? searchInput : null, true);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchInput, updateOrderListParam]);
 
     const setFfCodeFilter = useCallback((value: string) => {
         updateOrderListParam('ffCode', value || null);
@@ -199,7 +213,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     }, []);
 
     const handleSaveEdit = async (recordId: string, f: EditOrderFields) => {
-        const rec = allRecords.find(r => r.id === recordId);
+        const rec = recordById.get(recordId);
         const details = syncDetailsRevenue(rec?.details, f.amount, f.customer_name);
         await updateOrderFields(recordId, {
             order_id: f.order_id,
@@ -228,13 +242,16 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
 
     const goFulfill = (recordId: string, factory: string) => {
         setFulfillFor(null);
-        const qs = new URLSearchParams({ section: 'factory', lmx: recordId });
+        const qs = new URLSearchParams(getTabSearch('Fulfill'));
+        qs.set('section', 'factory');
+        qs.set('lmx', recordId);
         if (factory !== 'lemiex') qs.set('fp', factory);
+        else qs.delete('fp');
         navigate(`/fulfill?${qs.toString()}`);
     };
 
     const handleSaveOrderNote = async (recordId: string, note: string) => {
-        const rec = allRecords.find(r => r.id === recordId);
+        const rec = recordById.get(recordId);
         const trimmed = note.trim();
         const details = {
             ...((rec?.details || {}) as any),
@@ -252,7 +269,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
             params.set('designOrder', recordId);
             if (designItemKey) params.set('designItem', designItemKey);
             try {
-                const rec = allRecords.find(r => r.id === recordId);
+                const rec = recordById.get(recordId);
                 const previousRequests = designRequestsOf(rec?.details);
                 const previousTypes = designTypesOf(rec?.details);
                 const previousOrderNote = String((rec?.details as any)?.orderNote || '').trim();
@@ -296,7 +313,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
 
     const goDesign = (productName: string, recordId?: string, designItemKey?: string, manageType = false) => {
         if (recordId && designItemKey) {
-            const rec = allRecords.find(r => r.id === recordId);
+            const rec = recordById.get(recordId);
             const existingType = designTypeForItem(rec?.details, designItemKey);
             if (!existingType || manageType) {
                 setPendingDesign({ productName, recordId, designItemKey, openAfterSave: !manageType });
@@ -343,7 +360,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
             ? productCell.items.map((item: any) => item?.sku ? String(item.sku) : '').filter(Boolean)
             : [];
         const recordId = productCell?.id;
-        const rec = recordId ? allRecords.find(r => r.id === recordId) : null;
+        const rec = recordId ? recordById.get(recordId) : null;
         if (itemSkus.length > 0) return itemSkus;
         return rec?.etsy_fees?.sku ? [String(rec.etsy_fees.sku)] : [];
     };
@@ -353,7 +370,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
         return rows.map(row => {
             const productCell = row[productIdx] as any;
             if (!productCell || productCell.type !== 'items' || !Array.isArray(productCell.items)) return row;
-            const record = productCell.id ? allRecords.find(r => r.id === productCell.id) : null;
+            const record = productCell.id ? recordById.get(productCell.id) : null;
             const nextItems = productCell.items.map((item: any) => {
                 const matchedDesign = preferredDesignProduct(designProducts, item.designItemKey);
                 const hasDesign = !!matchedDesign;
@@ -405,7 +422,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
             rows = rows.filter(row => String(row[ffIdx] || '').trim().toLowerCase() === ffCodeFilter);
         }
 
-        const q = search.trim().toLowerCase();
+        const q = deferredSearch.trim().toLowerCase();
         if (q) {
             rows = rows.filter(row => {
                 const oid = String(row[orderIdIdx] || '').toLowerCase();
@@ -422,7 +439,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
 
         return rows;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [processedData.orders.rows, dayFilter, sourceFilter, timeZone, factoryFilter, ffCodeFilter, ffIdx, search, skuFilter, allRecords]);
+    }, [processedData.orders.rows, dayFilter, sourceFilter, timeZone, factoryFilter, ffCodeFilter, ffIdx, deferredSearch, skuFilter, recordById]);
 
     const statusCounts = useMemo(() => {
         const counts: { [key: string]: number } = { ALL: baseRows.length, NO_TRACKING: 0 };
@@ -446,7 +463,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
 
         return rows;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [baseRows, statusFilter, designProducts, allRecords, designClock]);
+    }, [baseRows, statusFilter, designProducts, recordById, designClock]);
 
     const overdueDesignItems = useMemo(() => markDesignRows(processedData.orders.rows).flatMap(row => {
         if (['SHIPPED', 'CANCELLED', 'REFUND'].includes(statusOf(row))) return [];
@@ -458,7 +475,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
             .map((item: any) => ({ recordId: productCell.id as string | undefined, orderId, productName: item.name || 'Sản phẩm', overdueMs: Number(item.designOverdueMs || 0) }));
         // Keep the warning global even when the table is filtered by day, source, status or search.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [processedData.orders.rows, designProducts, allRecords, designClock, productIdx, orderIdIdx, statusIdx]);
+    }), [processedData.orders.rows, designProducts, recordById, designClock, productIdx, orderIdIdx, statusIdx]);
 
     const displayRows = useMemo(() => {
         let rows = visibleRows.map(row => {
@@ -551,7 +568,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                 if (!productCell || productCell.type !== 'items' || !Array.isArray(productCell.items)) continue;
                 const recordId = productCell.id;
                 if (!recordId) continue;
-                const orderId = String(allRecords.find(r => r.id === recordId)?.order_id || (orderIdIdx !== -1 ? row[orderIdIdx] : '') || '');
+                const orderId = String(recordById.get(recordId)?.order_id || (orderIdIdx !== -1 ? row[orderIdIdx] : '') || '');
                 productCell.items.forEach((item: any, itemIndex: number) => {
                     const matchedSku = skuByName.get(normalizeIdeaName(item?.name));
                     if (!matchedSku) return;
@@ -631,7 +648,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
     };
 
     const handleDeleteOrder = async (recordId: string) => {
-        const rec = allRecords.find(r => r.id === recordId);
+        const rec = recordById.get(recordId);
         const label = rec?.order_id ? `#${rec.order_id}` : 'đơn này';
         if (!window.confirm(`Xoá ${label} khỏi hệ thống? Đơn sẽ không còn hiển thị và không tính vào thống kê.`)) return;
         try {
@@ -686,8 +703,8 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                             ))}
                         </select>
                         <input
-                            value={search}
-                            onChange={e => setSearch(e.target.value)}
+                            value={searchInput}
+                            onChange={e => setSearchInput(e.target.value)}
                             placeholder="Order ID, product, tracking"
                             className="h-9 w-full sm:w-72 px-3 rounded-full text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
@@ -955,7 +972,7 @@ const OrderListTab: React.FC<OrderListTabProps> = ({
                     LMX: 'lemiex', MGO: 'mango', VNW: 'vinaway', MKP: 'monkeyking',
                     DSH: 'dreamship', HPE: 'hongphat', HGT: 'hogoto', TPE: 'tpemb', PLB: 'printlab',
                 };
-                const ffCode = allRecords.find(r => r.id === fulfillFor)?.ff_code || '';
+                const ffCode = recordById.get(fulfillFor)?.ff_code || '';
                 const m = /^([A-Z]{3})-/.exec(ffCode);
                 const sentKey = m ? prefixToKey[m[1]] || null : null;
                 return (

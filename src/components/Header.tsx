@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useDashboard } from '../contexts/DashboardContext';
 import { useUI } from '../contexts/UIContext';
 import { EtsyFees } from '../types';
@@ -15,6 +16,7 @@ import ExportProgressBar from './ExportProgressBar';
 import NotificationCenter from './NotificationCenter';
 
 const Header: React.FC = () => {
+  const location = useLocation();
   const {
     handleLogout,
     handleSyncClick,
@@ -67,6 +69,13 @@ const Header: React.FC = () => {
 
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const currentSegment = location.pathname.split('/').filter(Boolean)[0] || '';
+  const showDataFilters = ['overview', 'orders', 'design', 'analytics', 'support', 'fulfill', 'kpi'].includes(currentSegment);
+  const showGlobalSearch = showDataFilters && (activeTab === 'Products' || activeTab === 'Support' || activeTab === 'Fulfill');
+
+  useEffect(() => {
+    setIsSearchExpanded(false);
+  }, [activeTab]);
 
   // --- Etsy Sold Orders CSV import (owner + leader, via modal) ---
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
@@ -91,7 +100,7 @@ const Header: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ctrl+F: Toggle search
-      if (e.ctrlKey && e.key === 'f') {
+      if (showGlobalSearch && e.ctrlKey && e.key === 'f') {
         e.preventDefault();
         setIsSearchExpanded(true);
         setTimeout(() => searchInputRef.current?.focus(), 100);
@@ -116,7 +125,7 @@ const Header: React.FC = () => {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isSearchExpanded, isSyncing, handleSyncClick, setSearchTerm]);
+  }, [showGlobalSearch, isSearchExpanded, isSyncing, handleSyncClick, setSearchTerm]);
 
   // --- HÀM LÀM SẠCH THÔNG BÁO ---
   const formatSyncState = (rawState: string) => {
@@ -196,8 +205,8 @@ const Header: React.FC = () => {
 
         {/* Right: Desktop Controls */}
         <div className="hidden md:flex items-center gap-3">
-          {/* Collapsible Search */}
-          <div className={`relative flex items-center transition-all duration-300 ${isSearchExpanded ? 'w-48 lg:w-64' : 'w-10'}`}>
+          {/* Search only appears on screens that use the global record search. */}
+          {showGlobalSearch && <div className={`relative flex items-center transition-all duration-300 ${isSearchExpanded ? 'w-48 lg:w-64' : 'w-10'}`}>
             {!isSearchExpanded ? (
               // Search Icon Button
               <button
@@ -246,10 +255,10 @@ const Header: React.FC = () => {
                 </button>
               </>
             )}
-          </div>
+          </div>}
 
           {/* Source Filter - Only for Order List */}
-          {activeTab === 'Order List' && (
+          {showDataFilters && activeTab === 'Order List' && (
             <div className="flex bg-gray-100 dark:bg-gray-700 rounded-md p-0.5">
               {(['All', 'Ebay_Sales', 'Etsy_Sales'] as const).map(src => (
                 <button
@@ -267,7 +276,7 @@ const Header: React.FC = () => {
           )}
 
           {/* Support Filter - Only for Support Tab */}
-          {activeTab === 'Support' && (
+          {showDataFilters && activeTab === 'Support' && (
             <div className="flex bg-gray-100 dark:bg-gray-700 rounded-md p-0.5">
               {(['All', 'Case', 'Help', 'Message'] as const).map(filter => (
                 <button
@@ -284,6 +293,7 @@ const Header: React.FC = () => {
             </div>
           )}
 
+          {showDataFilters && <>
           <DateRangePicker />
 
           <select
@@ -298,6 +308,7 @@ const Header: React.FC = () => {
           </select>
 
           <TimezoneSelect value={timeZone} onChange={setTimeZone} options={timezones} />
+          </>}
 
           {/* Notification Center */}
           <NotificationCenter teamId={teamId} onDetailModalChange={setIsNotificationDetailOpen} userProfile={userProfile} accounts={accounts} />
@@ -350,7 +361,7 @@ const Header: React.FC = () => {
         {/* Right: Mobile Menu Toggle & Theme */}
         <div className="flex md:hidden items-center gap-1">
           {/* Mobile Filter Toggles */}
-          {activeTab === 'Order List' && (
+          {showDataFilters && activeTab === 'Order List' && (
             <div className="flex mr-1 bg-gray-100 dark:bg-gray-700 rounded-md p-0.5 border border-gray-200 dark:border-gray-600">
               {(['All', 'Ebay_Sales', 'Etsy_Sales'] as const).map(src => (
                 <button
@@ -367,7 +378,7 @@ const Header: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'Support' && (
+          {showDataFilters && activeTab === 'Support' && (
             <div className="flex mr-1 bg-gray-100 dark:bg-gray-700 rounded-md p-0.5 border border-gray-200 dark:border-gray-600">
               {(['All', 'Case', 'Help', 'Message'] as const).map(filter => (
                 <button
@@ -418,7 +429,7 @@ const Header: React.FC = () => {
           )}
 
           {/* Mobile Search */}
-          <div className="relative">
+          {showGlobalSearch && <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <svg className="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -438,12 +449,12 @@ const Header: React.FC = () => {
                 }
               }}
             />
-          </div>
+          </div>}
 
           {/* Mobile Filters */}
-          <div className="space-y-4">
+          {showDataFilters && <div className="space-y-4">
             {/* Tab Specific Filters (Mobile) - Only Support Tab */}
-            {activeTab === 'Support' && (
+            {showDataFilters && activeTab === 'Support' && (
               <div className="w-full">
                 <label className="block text-xs font-bold text-gray-400 dark:text-gray-500 mb-1.5 uppercase tracking-wider">Filter</label>
                 <div className="flex bg-gray-50 dark:bg-gray-700/50 rounded-lg p-1 border border-gray-200 dark:border-gray-600">
@@ -489,7 +500,7 @@ const Header: React.FC = () => {
                 <TimezoneSelect value={timeZone} onChange={setTimeZone} options={timezones} />
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Mobile Actions Footer */}
           <div className="pt-4 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">

@@ -2,12 +2,13 @@
 // so it inherits the global date-range picker. Attribution: seller code =
 // first 2 chars of the imported CSV SKU (see utils/kpiProcessing.ts).
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useUI } from '../../contexts/UIContext';
 import { api } from '../../services/apiClient';
-import { computeKpi, KpiUser, KpiTeam } from '../../utils/kpiProcessing';
+import { KpiResult, KpiUser, KpiTeam } from '../../utils/kpiProcessing';
 import KpiCard from '../KpiCard';
 import ChartErrorBoundary from '../ChartErrorBoundary';
 import LoadingSpinner from '../LoadingSpinner';
@@ -30,13 +31,27 @@ const cardCls = 'bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gr
 
 const KpiTab: React.FC = () => {
     const { records, role, user, permissions } = useDashboard();
-    const { timeZone, filterDateRange } = useUI();
+    const { timeZone, filterDateRange, selectedAccountId } = useUI();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const [users, setUsers] = useState<KpiUser[]>([]);
     const [teams, setTeams] = useState<KpiTeam[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [teamFilter, setTeamFilter] = useState<string>('all');
+    const [computeError, setComputeError] = useState<string | null>(null);
+    const teamFilter = searchParams.get('kpiTeam') || 'all';
+    const [kpi, setKpi] = useState<KpiResult | null>(null);
+    const [isComputing, setIsComputing] = useState(false);
+    const kpiWorkerRef = useRef<Worker | null>(null);
+    const kpiRequestIdRef = useRef(0);
+    const setTeamFilter = useCallback((value: string) => {
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous);
+            if (value === 'all') next.delete('kpiTeam');
+            else next.set('kpiTeam', value);
+            return next;
+        }, { replace: true });
+    }, [setSearchParams]);
 
     const fetchMeta = useCallback(async () => {
         setLoadError(null);
@@ -61,6 +76,27 @@ const KpiTab: React.FC = () => {
 
     useEffect(() => { fetchMeta(); }, [fetchMeta]);
 
+    useEffect(() => {
+        const worker = new Worker(new URL('../../workers/kpiWorker.ts', import.meta.url), { type: 'module' });
+        kpiWorkerRef.current = worker;
+        worker.onmessage = (event) => {
+            const { requestId, success, data, error } = event.data;
+            if (requestId !== kpiRequestIdRef.current) return;
+            if (success) {
+                setKpi(data);
+                setComputeError(null);
+            } else {
+                setComputeError(error || 'Failed to calculate KPI.');
+            }
+            setIsComputing(false);
+        };
+        worker.onerror = () => {
+            setComputeError('Failed to calculate KPI.');
+            setIsComputing(false);
+        };
+        return () => worker.terminate();
+    }, []);
+
     // Leader is locked to their own team.
     const viewer = useMemo(
         () => users.find(u => u.email.toLowerCase() === (user?.email || '').toLowerCase()) || null,
@@ -68,11 +104,26 @@ const KpiTab: React.FC = () => {
     );
     const isLeader = role === 'leader';
     const effectiveTeamFilter = isLeader ? (viewer?.sellerTeamId ?? '__none__') : teamFilter;
+    const kpiRecords = useMemo(
+        () => selectedAccountId === 'all' ? records : records.filter(record => record.account === selectedAccountId),
+        [records, selectedAccountId]
+    );
 
-    const kpi = useMemo(() => {
-        if (loading) return null;
-        return computeKpi({ records, users, teams, timeZone, teamFilter: effectiveTeamFilter, range: filterDateRange });
-    }, [records, users, teams, timeZone, effectiveTeamFilter, filterDateRange, loading]);
+    useEffect(() => {
+        if (loading || !kpiWorkerRef.current) return;
+        kpiRequestIdRef.current += 1;
+        setIsComputing(true);
+        setComputeError(null);
+        kpiWorkerRef.current.postMessage({
+            requestId: kpiRequestIdRef.current,
+            records: kpiRecords,
+            users,
+            teams,
+            timeZone,
+            teamFilter: effectiveTeamFilter,
+            range: filterDateRange,
+        });
+    }, [kpiRecords, users, teams, timeZone, effectiveTeamFilter, filterDateRange, loading]);
 
     const canViewKpi = role === 'owner' || role === 'leader' || !!permissions?.viewKpi;
     if (!canViewKpi) {
@@ -83,7 +134,7 @@ const KpiTab: React.FC = () => {
         );
     }
 
-    if (loading) {
+    if (loading || (isComputing && !kpi)) {
         return <div className="p-4"><LoadingSpinner variant="table-row" count={6} /></div>;
     }
 
@@ -92,6 +143,7 @@ const KpiTab: React.FC = () => {
 
     return (
         <div className="p-2 md:p-6">
+            {isComputing && kpi && <div className="mb-3 h-1 overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/30"><div className="h-full w-1/3 animate-pulse bg-blue-500" /></div>}
             {/* Toolbar: title + team scope */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
@@ -122,6 +174,12 @@ const KpiTab: React.FC = () => {
             {loadError && (
                 <div className="mb-4 p-3 rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-400">
                     {loadError}
+                </div>
+            )}
+
+            {computeError && (
+                <div className="mb-4 p-3 rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-400">
+                    {computeError}
                 </div>
             )}
 

@@ -68,6 +68,7 @@ interface UIContextType {
     toggleTabVisibility: (tab: Tab) => void;
     resetTabPreferences: () => void;
     handleTabClick: (tab: Tab) => void;
+    getTabSearch: (tab: Tab) => string;
 
     // Filters & Search
     searchTerm: string;
@@ -170,6 +171,37 @@ export const UIProvider: React.FC<{ children: React.ReactNode; userUid?: string;
 
     // --- 2. Active tab — derived from the URL path ---
     const activeTab = pathToTab(overlayReturnPath?.split(/[?#]/, 1)[0] || location.pathname);
+    const currentPathSegment = location.pathname.split('/').filter(Boolean)[0] || '';
+    const currentRouteTab = PATH_TO_TAB[currentPathSegment];
+
+    const tabFilterStorageKey = useCallback((tab: Tab) => {
+        const scope = userUid && teamId ? `${teamId}_${userUid}` : 'guest';
+        return `screenFilters_${scope}_${tab}`;
+    }, [teamId, userUid]);
+
+    const getStoredTabParams = useCallback((tab: Tab): URLSearchParams => {
+        try {
+            return new URLSearchParams(sessionStorage.getItem(tabFilterStorageKey(tab)) || '');
+        } catch {
+            return new URLSearchParams();
+        }
+    }, [tabFilterStorageKey]);
+
+    const getTabSearch = useCallback((tab: Tab): string => {
+        const params = tab === currentRouteTab
+            ? new URLSearchParams(location.search)
+            : getStoredTabParams(tab);
+        return params.toString();
+    }, [currentRouteTab, getStoredTabParams, location.search]);
+
+    // Each screen remembers its own URL-backed filters. Switching tabs restores
+    // that screen's last query instead of carrying the current screen's filters.
+    useEffect(() => {
+        if (!currentRouteTab || overlayReturnPath) return;
+        try {
+            sessionStorage.setItem(tabFilterStorageKey(currentRouteTab), location.search.replace(/^\?/, ''));
+        } catch { /* ignore unavailable storage */ }
+    }, [currentRouteTab, location.search, overlayReturnPath, tabFilterStorageKey]);
 
     // --- 3. Date Range — backed by ?from=&to=, defaulting to "today" in tz ---
     const getTodayInTimezone = useCallback((tz: string = timeZone): string => {
@@ -298,24 +330,31 @@ export const UIProvider: React.FC<{ children: React.ReactNode; userUid?: string;
         return p;
     };
 
-    // Switch tab = navigate to its path, preserving the current filter query string.
+    // Switch tab = restore that screen's own filters.
     const setActiveTab = useCallback((tab: Tab) => {
-        const p = dropForeignScreenParams(new URLSearchParams(searchParamsRef.current), tab);
+        const p = dropForeignScreenParams(new URLSearchParams(getTabSearch(tab)), tab);
         navigate({ pathname: TAB_TO_PATH[tab] ?? '/overview', search: p.toString() });
-    }, [navigate]);
+    }, [getTabSearch, navigate]);
 
-    // Tab click also clears the day drill-down filter.
+    // A menu click restores the destination filters, but clears a stale day drill-down.
     const handleTabClick = useCallback((tab: Tab) => {
-        const p = dropForeignScreenParams(new URLSearchParams(searchParamsRef.current), tab);
+        const p = dropForeignScreenParams(new URLSearchParams(getTabSearch(tab)), tab);
         p.delete('day');
         navigate({ pathname: TAB_TO_PATH[tab] ?? '/overview', search: p.toString() });
-    }, [navigate]);
+    }, [getTabSearch, navigate]);
 
     const handleViewDayDetails = useCallback((date: string) => {
-        const p = dropForeignScreenParams(new URLSearchParams(searchParamsRef.current), 'Order List');
+        const p = dropForeignScreenParams(getStoredTabParams('Order List'), 'Order List');
+        p.set('from', date);
+        p.set('to', date);
+        const current = searchParamsRef.current;
+        const account = current.get('account');
+        const tz = current.get('tz');
+        if (account) p.set('account', account);
+        if (tz) p.set('tz', tz);
         p.set('day', date);
         navigate({ pathname: TAB_TO_PATH['Order List'], search: p.toString() });
-    }, [navigate]);
+    }, [getStoredTabParams, navigate]);
 
     const reorderTabs = useCallback((fromIndex: number, toIndex: number) => {
         setLocalTabOrder(prev => {
@@ -352,7 +391,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode; userUid?: string;
             selectedNotificationId, setSelectedNotificationId,
             activeTab, setActiveTab,
             tabOrder, setTabOrder: setLocalTabOrder,
-            hiddenTabs, reorderTabs, toggleTabVisibility, resetTabPreferences, handleTabClick,
+            hiddenTabs, reorderTabs, toggleTabVisibility, resetTabPreferences, handleTabClick, getTabSearch,
             searchTerm, setSearchTerm,
             selectedAccountId, setSelectedAccountId,
             timeZone, setTimeZone,

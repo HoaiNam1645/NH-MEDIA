@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, createContext } from 'react';
-import { Record, Account, ProcessedData, ManualCost } from '../types';
+import { Record, Account, ProcessedData, ManualCost, Tab } from '../types';
 import {
   saveAccountsToFirebase,
   deleteRecordsForAccounts,
@@ -81,6 +81,7 @@ interface DashboardProviderProps {
   // Given App.tsx structure, we already have user/role there.
   onLogout: () => Promise<void>;
   // UI Injections for filtering/syncing
+  activeTab: Tab;
   timeZone: string;
   filterDateRange: { from: string; to: string };
   selectedAccountId: string;
@@ -105,7 +106,7 @@ const dateKeyInTimeZone = (value: string, timeZone: string): string | null => {
 
 export const DashboardProvider: React.FC<DashboardProviderProps> = ({
   children, user, teamId, role, permissions, allowedAccounts, onLogout,
-  timeZone, filterDateRange, selectedAccountId, searchTerm
+  activeTab, timeZone, filterDateRange, selectedAccountId, searchTerm
 }) => {
 
   const { addNotification } = useNotification();
@@ -389,10 +390,17 @@ export const DashboardProvider: React.FC<DashboardProviderProps> = ({
   // Sync ref for safety timeout check
   const isProcessingRef = useRef(isProcessing);
   isProcessingRef.current = isProcessing;
+  const usesProcessedDashboard = activeTab !== 'KPI'
+    && activeTab !== 'Design'
+    && !(role === 'design' && activeTab === 'Overview');
 
   // Trigger Worker
   useEffect(() => {
     if (!workerRef.current) return;
+    if (!usesProcessedDashboard) {
+      setIsProcessing(false);
+      return;
+    }
 
     const triggerKey = {
       records: filteredRecords,
@@ -462,7 +470,7 @@ export const DashboardProvider: React.FC<DashboardProviderProps> = ({
     });
 
     return () => clearTimeout(safetyTimeout);
-  }, [filteredRecords, previousPeriodRecords, processingAccountsHash, filterDateRange, timeZone, role, permissions, manualCosts]);
+  }, [usesProcessedDashboard, filteredRecords, previousPeriodRecords, processingAccountsHash, filterDateRange, timeZone, role, permissions, manualCosts]);
 
 
   // --- Action Handlers ---

@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { useDashboard } from '../contexts/DashboardContext';
 import { useUI } from '../contexts/UIContext';
 import SkeletonLoader from './SkeletonLoader';
@@ -43,9 +43,14 @@ const MainContent: React.FC<MainContentProps> = ({ onViewOrderDetails, onResyncO
         filterDateRange,
         dayFilter,
         sourceFilter,
+        selectedAccountId,
         timeZone,
         handleViewDayDetails
     } = useUI();
+    const designRecords = useMemo(
+        () => selectedAccountId === 'all' ? records : records.filter(record => record.account === selectedAccountId),
+        [records, selectedAccountId]
+    );
 
     // Smart loading: Only show overlay if processing takes > 150ms (prevents micro-flashes)
     const [showOverlay, setShowOverlay] = useState(false);
@@ -80,7 +85,7 @@ const MainContent: React.FC<MainContentProps> = ({ onViewOrderDetails, onResyncO
                         return (
                             <ErrorBoundary>
                                 <DesignQueueTab
-                                    records={records}
+                                    records={designRecords}
                                     timeZone={timeZone}
                                     onViewOrderDetails={onViewOrderDetails}
                                 />
@@ -107,7 +112,7 @@ const MainContent: React.FC<MainContentProps> = ({ onViewOrderDetails, onResyncO
                     return (
                         <ErrorBoundary>
                             <DesignQueueTab
-                                records={records}
+                                records={designRecords}
                                 timeZone={timeZone}
                                 onViewOrderDetails={onViewOrderDetails}
                             />

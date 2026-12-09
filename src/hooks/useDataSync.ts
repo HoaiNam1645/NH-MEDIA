@@ -38,6 +38,7 @@ export const useDataSync = ({
     const [records, setRecords] = useState<Record[]>([]);
     const [previousPeriodRecords, setPreviousPeriodRecords] = useState<Record[] | null>(null);
     const [manualCosts, setManualCosts] = useState<ManualCost[]>([]);
+    const rangeCacheRef = useRef(new Map<string, { records: Record[]; previous: Record[] | null; cachedAt: number }>());
 
     // Ref to track latest accounts for safety checks in async functions
     const allAccountsRef = useRef<Account[]>([]);
@@ -437,6 +438,7 @@ export const useDataSync = ({
                 const latestRangeString = `${latestRange.from}|${latestRange.to}|${latestRange.timeZone}`;
                 if (latestRangeString === initialRangeString) {
                     setRecords(initialDisplayRecords);
+                    rangeCacheRef.current.set(initialRangeString, { records: initialDisplayRecords, previous: null, cachedAt: Date.now() });
                 } else {
                     setRecords([]);
                     dateRangeStringRef.current = initialRangeString;
@@ -575,9 +577,16 @@ export const useDataSync = ({
         // STEP 1: Abort all ongoing operations immediately
         abortAllOperations();
 
-        // STEP 2: Reset data immediately for better UX
-        setRecords([]);
-        setPreviousPeriodRecords(null);
+        // STEP 2: Restore a recent range immediately, then revalidate in the background.
+        const cached = rangeCacheRef.current.get(currentDateRangeString);
+        const hasFreshCache = !!cached && Date.now() - cached.cachedAt < 2 * 60 * 1000;
+        if (hasFreshCache && cached) {
+            setRecords(cached.records);
+            setPreviousPeriodRecords(cached.previous);
+        } else {
+            setRecords([]);
+            setPreviousPeriodRecords(null);
+        }
 
         // STEP 3: Abort previous date range fetch controller
         dateRangeFetchAbortControllerRef.current?.abort();
@@ -592,8 +601,8 @@ export const useDataSync = ({
         fetchRequestIdRef.current = requestId;
 
         const fetchDataForRange = async () => {
-            setIsFetchingNewRange(true);
-            setSyncState('Fetching...');
+            setIsFetchingNewRange(!hasFreshCache);
+            setSyncState(hasFreshCache ? 'Refreshing...' : 'Fetching...');
 
             const { from, to } = filterDateRange;
 
@@ -636,6 +645,7 @@ export const useDataSync = ({
                 // Update state with new data
                 setRecords(fbRecords);
                 setPreviousPeriodRecords(prevRecords);
+                rangeCacheRef.current.set(requestedRangeKey, { records: fbRecords, previous: prevRecords, cachedAt: Date.now() });
 
                 // Schedule realtime sync after data stabilizes (10 second delay)
                 scheduleRealtimeSync();
