@@ -3,7 +3,7 @@ import CachedImage from './datatable/CachedImage';
 import { Record as OrderRecord } from '../types';
 import { getHighResImageUrl } from '../utils/imageUtils';
 import { decodeHTMLEntities } from '../utils/htmlDecode';
-import { ORDER_STATUSES, ORDER_STATUS_CLASSES, ORDER_STATUS_LABELS } from '../constants/orderStatus';
+import { ORDER_STATUS_CLASSES, ORDER_STATUS_LABELS } from '../constants/orderStatus';
 import { Product, fetchDesignProducts } from '../services/productService';
 import { updateOrderFields } from '../services/firebaseService';
 import { useDashboard } from '../contexts/DashboardContext';
@@ -11,6 +11,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { DesignType, designRequestsOf, designTypeForItem, designTypesOf, hasDesignRequestForItem, makeDesignItemKey, preferredDesignProduct, designFileCountOf } from '../utils/designItems';
 
 type DesignView = 'all' | 'unclassified' | 'missing' | 'overdue' | 'team' | 'outsource';
+type DesignStage = 'missing-folder' | 'folder-only' | 'completed';
 const DESIGN_OVERDUE_MS = 2 * 24 * 60 * 60 * 1000;
 const TERMINAL_STATUSES = new Set(['SHIPPED', 'CANCELLED', 'REFUND']);
 
@@ -73,7 +74,7 @@ const DesignQueueTab: React.FC<{
     try { localStorage.setItem('designQueue.activeView', view); } catch { /* ignore */ }
   };
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [designStageFilter, setDesignStageFilter] = useState<'all' | DesignStage>('all');
   const [uploaderFilter, setUploaderFilter] = useState('all');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [pendingTask, setPendingTask] = useState<DesignTask | null>(null);
@@ -137,21 +138,24 @@ const DesignQueueTab: React.FC<{
     const overdueMs = !hasDesignFiles && !TERMINAL_STATUSES.has(task.status) && Number.isFinite(anchorTime)
       ? Math.max(0, designClock - anchorTime - DESIGN_OVERDUE_MS)
       : 0;
-    return { ...task, match, overdueMs, hasDesignFiles, designUploader };
+    const designStage: DesignStage = hasDesignFiles ? 'completed' : match ? 'folder-only' : 'missing-folder';
+    return { ...task, match, overdueMs, hasDesignFiles, designUploader, designStage };
   }), [tasks, products, designClock]);
 
   const designUploaders = useMemo(() => [...new Set(tasksWithFolders
     .map((task) => task.designUploader)
     .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [tasksWithFolders]);
 
-  const statusOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    tasksWithFolders.forEach((task) => counts.set(task.status, (counts.get(task.status) || 0) + 1));
-    const knownStatuses = ORDER_STATUSES.filter((status) => counts.has(status));
-    const unknownStatuses = [...counts.keys()]
-      .filter((status) => !ORDER_STATUSES.some((known) => known === status))
-      .sort((a, b) => a.localeCompare(b));
-    return [...knownStatuses, ...unknownStatuses].map((status) => ({ status, count: counts.get(status) || 0 }));
+  const designStageOptions = useMemo(() => {
+    const counts = tasksWithFolders.reduce<Record<DesignStage, number>>((result, task) => {
+      result[task.designStage] += 1;
+      return result;
+    }, { 'missing-folder': 0, 'folder-only': 0, completed: 0 });
+    return [
+      { value: 'missing-folder' as const, label: 'Chưa có folder', count: counts['missing-folder'] },
+      { value: 'folder-only' as const, label: 'Đã có folder', count: counts['folder-only'] },
+      { value: 'completed' as const, label: 'Đã hoàn thành', count: counts.completed },
+    ];
   }, [tasksWithFolders]);
 
   const missingTasks = useMemo(() => tasksWithFolders.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [tasksWithFolders]);
@@ -175,11 +179,11 @@ const DesignQueueTab: React.FC<{
   const visibleTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
     return activeTasks
-      .filter((task) => statusFilter === 'all' || task.status === statusFilter)
+      .filter((task) => designStageFilter === 'all' || task.designStage === designStageFilter)
       .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query))
       .sort((a, b) => new Date(b.dtLocal).getTime() - new Date(a.dtLocal).getTime());
-  }, [activeTasks, search, statusFilter, uploaderFilter]);
+  }, [activeTasks, designStageFilter, search, uploaderFilter]);
 
   const openDesign = (task: DesignTask) => {
     const params = new URLSearchParams({ designOrder: task.recordId, designItem: task.designItemKey });
@@ -242,9 +246,9 @@ const DesignQueueTab: React.FC<{
                 <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Theo dõi tiến độ và phân loại Design theo từng item.</p>
               </div>
               <div className="grid w-full gap-2 sm:grid-cols-2 xl:w-auto xl:grid-cols-[12rem_16rem_24rem]">
-                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40" aria-label="Lọc theo trạng thái đơn">
-                  <option value="all">Tất cả trạng thái</option>
-                  {statusOptions.map(({ status, count }) => <option key={status} value={status}>{ORDER_STATUS_LABELS[status] || status} ({count})</option>)}
+                <select value={designStageFilter} onChange={(event) => setDesignStageFilter(event.target.value as 'all' | DesignStage)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40" aria-label="Lọc theo trạng thái Design">
+                  <option value="all">Tất cả trạng thái Design</option>
+                  {designStageOptions.map(({ value, label, count }) => <option key={value} value={value}>{label} ({count})</option>)}
                 </select>
                 <select value={uploaderFilter} onChange={(event) => setUploaderFilter(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40" aria-label="Lọc theo người up Design">
                   <option value="all">Tất cả người up Design</option>
@@ -281,7 +285,7 @@ const DesignQueueTab: React.FC<{
             <h2 className="text-base font-black text-slate-900 dark:text-white">{currentView.label}</h2>
             <span className="text-sm text-slate-500 dark:text-gray-400">{visibleTasks.length} item</span>
           </div>
-          {(search || statusFilter !== 'all' || uploaderFilter !== 'all') && <button type="button" onClick={() => { setSearch(''); setStatusFilter('all'); setUploaderFilter('all'); }} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
+          {(search || designStageFilter !== 'all' || uploaderFilter !== 'all') && <button type="button" onClick={() => { setSearch(''); setDesignStageFilter('all'); setUploaderFilter('all'); }} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
         </div>
 
         {products === null ? (
