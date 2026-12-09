@@ -146,8 +146,15 @@ const DesignQueueTab: React.FC<{
     .map((task) => task.designUploader)
     .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [tasksWithFolders]);
 
+  const tasksForStageCounts = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return tasksWithFolders
+      .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
+      .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
+  }, [tasksWithFolders, search, uploaderFilter]);
+
   const designStageOptions = useMemo(() => {
-    const counts = tasksWithFolders.reduce<Record<DesignStage, number>>((result, task) => {
+    const counts = tasksForStageCounts.reduce<Record<DesignStage, number>>((result, task) => {
       result[task.designStage] += 1;
       return result;
     }, { 'missing-folder': 0, 'folder-only': 0, completed: 0 });
@@ -156,7 +163,7 @@ const DesignQueueTab: React.FC<{
       { value: 'folder-only' as const, label: 'Đã có folder', count: counts['folder-only'] },
       { value: 'completed' as const, label: 'Đã hoàn thành', count: counts.completed },
     ];
-  }, [tasksWithFolders]);
+  }, [tasksForStageCounts]);
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -251,7 +258,7 @@ const DesignQueueTab: React.FC<{
               </div>
               <div className="grid w-full gap-2 sm:grid-cols-2 xl:w-auto xl:grid-cols-[12rem_16rem_24rem]">
                 <select value={designStageFilter} onChange={(event) => setDesignStageFilter(event.target.value as 'all' | DesignStage)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40" aria-label="Lọc theo trạng thái Design">
-                  <option value="all">Tất cả trạng thái Design</option>
+                  <option value="all">Tất cả trạng thái Design ({tasksForStageCounts.length})</option>
                   {designStageOptions.map(({ value, label, count }) => <option key={value} value={value}>{label} ({count})</option>)}
                 </select>
                 <select value={uploaderFilter} onChange={(event) => setUploaderFilter(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:focus:ring-blue-900/40" aria-label="Lọc theo người up Design">
