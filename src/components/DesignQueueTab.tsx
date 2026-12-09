@@ -158,12 +158,21 @@ const DesignQueueTab: React.FC<{
     ];
   }, [tasksWithFolders]);
 
-  const missingTasks = useMemo(() => tasksWithFolders.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [tasksWithFolders]);
-  const overdueTasks = useMemo(() => tasksWithFolders.filter((task) => task.overdueMs > 0), [tasksWithFolders]);
-  const allDesignTasks = useMemo(() => tasksWithFolders.filter((task) => !!task.match), [tasksWithFolders]);
+  const filteredTasks = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return tasksWithFolders
+      .filter((task) => designStageFilter === 'all' || task.designStage === designStageFilter)
+      .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
+      .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
+  }, [tasksWithFolders, designStageFilter, search, uploaderFilter]);
+
+  // Tab totals represent the same filtered dataset as the cards below.
+  const missingTasks = useMemo(() => filteredTasks.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [filteredTasks]);
+  const overdueTasks = useMemo(() => filteredTasks.filter((task) => task.overdueMs > 0), [filteredTasks]);
+  const allDesignTasks = useMemo(() => filteredTasks.filter((task) => !!task.match), [filteredTasks]);
   const unclassifiedTasks = useMemo(() => allDesignTasks.filter((task) => !task.designType), [allDesignTasks]);
-  const teamTasks = useMemo(() => tasksWithFolders.filter((task) => task.designType === 'TEAM'), [tasksWithFolders]);
-  const outsourceTasks = useMemo(() => tasksWithFolders.filter((task) => task.designType === 'OUTSOURCE'), [tasksWithFolders]);
+  const teamTasks = useMemo(() => filteredTasks.filter((task) => task.designType === 'TEAM'), [filteredTasks]);
+  const outsourceTasks = useMemo(() => filteredTasks.filter((task) => task.designType === 'OUTSOURCE'), [filteredTasks]);
 
   const activeTasks = activeView === 'all'
     ? allDesignTasks
@@ -177,13 +186,8 @@ const DesignQueueTab: React.FC<{
             ? teamTasks
             : outsourceTasks;
   const visibleTasks = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return activeTasks
-      .filter((task) => designStageFilter === 'all' || task.designStage === designStageFilter)
-      .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
-      .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query))
-      .sort((a, b) => new Date(b.dtLocal).getTime() - new Date(a.dtLocal).getTime());
-  }, [activeTasks, designStageFilter, search, uploaderFilter]);
+    return [...activeTasks].sort((a, b) => new Date(b.dtLocal).getTime() - new Date(a.dtLocal).getTime());
+  }, [activeTasks]);
 
   const openDesign = (task: DesignTask) => {
     const params = new URLSearchParams({ designOrder: task.recordId, designItem: task.designItemKey });
