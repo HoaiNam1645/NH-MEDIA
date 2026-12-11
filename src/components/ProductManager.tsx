@@ -900,6 +900,12 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; designOrder
                     Requested: {new Date((designOrder.details as any).designRequestedAt).toLocaleString()}
                   </p>
                 )}
+                <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                  Người tạo: <span className="font-semibold text-cyan-700 dark:text-cyan-300">{product.createdByEmail || 'Chưa xác định'}</span>
+                  {product.fileUploadedByEmail && product.fileUploadedByEmail !== product.createdByEmail && (
+                    <> · Người up file: <span className="font-semibold text-cyan-700 dark:text-cyan-300">{product.fileUploadedByEmail}</span></>
+                  )}
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {activeDesignType && (
