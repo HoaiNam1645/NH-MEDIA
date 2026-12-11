@@ -129,7 +129,7 @@ export const RULES: Rule[] = [
     platform: "etsy",
     // Also match Etsy case-closure emails. Sellers may forward these samples,
     // so detection must rely on the original subject/body instead of From.
-    query: '{subject:"You have issued a refund" subject:"Your case regarding order"}',
+    query: '{subject:"You have issued a refund" subject:"Your case regarding order"} -subject:"Fwd:"',
     parseFrom: "body",
   },
 
