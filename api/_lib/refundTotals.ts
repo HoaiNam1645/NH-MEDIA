@@ -95,7 +95,11 @@ export async function syncEmailRefundTotal(scope: RefundScope): Promise<number> 
       where: { id: order.id },
       data: {
         refundAmount: Math.round(cappedTotal * 100) / 100,
-        orderStatus: order.orderStatus === 'CANCELLED' ? 'CANCELLED' : 'REFUND',
+        // A case-closure confirmation proves Etsy completed a full refund,
+        // so it takes precedence over an earlier cancellation state.
+        orderStatus: hasFullRefundConfirmation
+          ? 'REFUND'
+          : order.orderStatus === 'CANCELLED' ? 'CANCELLED' : 'REFUND',
       },
     });
   }
