@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { prisma } from '../_lib/prisma.js';
 import { requireAuth } from '../_lib/auth.js';
-import { visibleCreatorIds } from '../_lib/teamScope.js';
+import { visibleCreatorIds, emailsByUserIds } from '../_lib/teamScope.js';
 import { badRequest, methodNotAllowed, notFound, parseId, serverError } from '../_lib/helpers.js';
 import { deleteImage as deleteCloudinaryImage } from '../_lib/cloudinary.js';
 import { deleteImage as deleteSpacesImage, isSpacesImage } from '../_lib/spaces.js';
@@ -33,7 +33,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'GET') {
-      return res.status(200).json({ product });
+      const fileUploadedById = (product as any).fileUploadedById as string | null | undefined;
+      const emailById = await emailsByUserIds([product.createdById, fileUploadedById]);
+      return res.status(200).json({
+        product: {
+          ...product,
+          createdByEmail: product.createdById ? emailById.get(product.createdById) ?? null : null,
+          fileUploadedByEmail: fileUploadedById ? emailById.get(fileUploadedById) ?? null : null,
+        },
+      });
     }
 
     if (req.method === 'PATCH') {
@@ -69,7 +77,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
         },
       });
-      return res.status(200).json({ product: updated });
+      const fileUploadedById = (updated as any).fileUploadedById as string | null | undefined;
+      const emailById = await emailsByUserIds([updated.createdById, fileUploadedById]);
+      return res.status(200).json({
+        product: {
+          ...updated,
+          createdByEmail: updated.createdById ? emailById.get(updated.createdById) ?? null : null,
+          fileUploadedByEmail: fileUploadedById ? emailById.get(fileUploadedById) ?? null : null,
+        },
+      });
     }
 
     if (req.method === 'DELETE') {
