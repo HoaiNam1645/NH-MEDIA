@@ -127,7 +127,9 @@ export const RULES: Rule[] = [
     name: "Etsy_Refund",
     kind: "help",
     platform: "etsy",
-    query: 'from:transaction@etsy.com subject:"You have issued a refund"',
+    // Also match Etsy case-closure emails. Sellers may forward these samples,
+    // so detection must rely on the original subject/body instead of From.
+    query: '{subject:"You have issued a refund" subject:"Your case regarding order"}',
     parseFrom: "body",
   },
 
@@ -275,19 +277,38 @@ const extractEtsyRefund = (subject: string, body: string) => {
   const refundMatch = text.match(
     /You\s+have\s+issued[\s\S]{0,200}?\s+a\s+refund\s+of\s*([^\d\n]*)([\d.,]+)(?:\s*([A-Z]{3}))?\s+for\s+order\s+number\s*#?\s*(\d+)/i,
   );
-  if (!refundMatch) return null;
+  if (refundMatch) {
+    const subjectOrderId = subject.match(/Order\s*#\s*(\d+)/i)?.[1];
+    const orderId = subjectOrderId || refundMatch[4];
+    const amount = toFloat(refundMatch[2]);
+    if (!orderId || !Number.isFinite(amount) || amount <= 0) return null;
 
-  const subjectOrderId = subject.match(/Order\s*#\s*(\d+)/i)?.[1];
-  const orderId = subjectOrderId || refundMatch[4];
-  const amount = toFloat(refundMatch[2]);
-  if (!orderId || !Number.isFinite(amount) || amount <= 0) return null;
+    const prefix = refundMatch[1] || '';
+    const suffix = refundMatch[3] || '';
+    const currency = suffix.toUpperCase() || detectCurrencyFromPrefix(prefix);
+    const reason = getLineValue(text, "Refund\\s+reason");
 
-  const prefix = refundMatch[1] || '';
-  const suffix = refundMatch[3] || '';
-  const currency = suffix.toUpperCase() || detectCurrencyFromPrefix(prefix);
-  const reason = getLineValue(text, "Refund\\s+reason");
+    return { orderId, amount, currency, reason, fullRefund: false };
+  }
 
-  return { orderId, amount, currency, reason };
+  const closedCaseOrderId = subject.match(
+    /(?:Fwd:\s*)?Your\s+case\s+regarding\s+order\s*#\s*(\d+)\s+is\s+now\s+closed/i,
+  )?.[1];
+  if (!closedCaseOrderId) return null;
+
+  // Case-closure emails do not include an amount. The reconciliation step
+  // fills a confirmed full refund from the original order total.
+  const confirmsOrder = new RegExp(`Order\\s*#\\s*${closedCaseOrderId}\\s+has\\s+been\\s+refunded`, 'i').test(text);
+  const confirmsFullRefund = /issued\s+a\s+full\s+refund/i.test(text);
+  if (!confirmsOrder || !confirmsFullRefund) return null;
+
+  return {
+    orderId: closedCaseOrderId,
+    amount: 0,
+    currency: null,
+    reason: 'Etsy case closed with full refund',
+    fullRefund: true,
+  };
 };
 
 // ==================== EBAY DETAIL EXTRACTION ====================

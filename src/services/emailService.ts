@@ -135,6 +135,34 @@ const getPlainTextFromGmailPayload = (payload: any): string => {
     return "";
 };
 
+const hydrateGmailTextParts = async (
+    payload: any,
+    messageId: string,
+    authorizedFetch: (url: string) => Promise<Response>
+): Promise<void> => {
+    const stack = payload ? [payload] : [];
+    while (stack.length > 0) {
+        const part = stack.shift();
+        if (!part) continue;
+        if (part.parts?.length) stack.push(...part.parts);
+
+        const mimeType = String(part.mimeType || '').toLowerCase();
+        const attachmentId = part.body?.attachmentId;
+        if (!mimeType.startsWith('text/') || part.body?.data || !attachmentId) continue;
+
+        try {
+            const response = await authorizedFetch(
+                `https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/attachments/${attachmentId}`
+            );
+            if (!response.ok) continue;
+            const attachment = await response.json();
+            if (attachment.data) part.body.data = attachment.data;
+        } catch (error) {
+            console.warn(`Unable to hydrate Gmail text attachment ${attachmentId}:`, error);
+        }
+    }
+};
+
 /**
  * Fetch wrapper with exponential backoff for 429 errors
  */
@@ -287,7 +315,7 @@ async function fetchGmailMessages(
                 try {
                     const msgUrl =
                         `https://www.googleapis.com/gmail/v1/users/me/messages/${messageHeader.id}` +
-                        `?format=full&fields=id,internalDate,snippet,payload(headers,mimeType,parts(mimeType,body(data),parts(*)),body(data))`;
+                        `?format=full&fields=id,internalDate,snippet,payload(headers,mimeType,parts(mimeType,body(data,attachmentId),parts(*)),body(data,attachmentId))`;
 
                     const msgResponse = await authorizedFetch(msgUrl);
                     if (!msgResponse.ok) {
@@ -295,6 +323,7 @@ async function fetchGmailMessages(
                         return;
                     }
                     const msgData = await msgResponse.json();
+                    await hydrateGmailTextParts(msgData.payload, messageHeader.id, authorizedFetch);
 
                     // Increment count for successful fetches of meaningful data
                     fetchedCount++;
@@ -650,6 +679,7 @@ export const reprocessRecord = async (teamId: string, account: Account, record: 
         const res = await authorizedFetch(msgUrl);
         if (!res.ok) throw new Error(`Gmail API error: ${res.statusText}`);
         const msgData = await res.json();
+        await hydrateGmailTextParts(msgData.payload, record.email_id, authorizedFetch);
 
         subject = msgData.payload?.headers?.find((h: any) => h.name.toLowerCase() === 'subject')?.value || '';
         snippet = msgData.snippet || '';

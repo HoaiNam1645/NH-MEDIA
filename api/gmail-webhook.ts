@@ -18,7 +18,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { prisma } from './_lib/prisma.js';
 import { getAccessTokenFromRefreshToken } from './_lib/googleAuthHelper.js';
 import { parseMessage, RULES } from '../src/services/rules.js';
-import { getHtmlFromGmailPayload, getPlainTextFromGmailPayload } from './_lib/gmailHelper.js';
+import { getHtmlFromGmailPayload, getPlainTextFromGmailPayload, hydrateGmailTextParts } from './_lib/gmailHelper.js';
 import { triggerSyncSafe } from './_lib/exportSync.js';
 import { triggerTelegramNotificationsSafe } from './_lib/telegramHelper.js';
 import { syncEmailRefundTotal } from './_lib/refundTotals.js';
@@ -174,6 +174,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!msgResponse.ok) continue;
 
         const msgData = await msgResponse.json();
+        await hydrateGmailTextParts(msgData.payload, async (attachmentId) => {
+          const attachmentResponse = await fetch(
+            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msgId}/attachments/${attachmentId}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } },
+          );
+          if (!attachmentResponse.ok) return '';
+          return (await attachmentResponse.json()).data || '';
+        });
         const subject =
           msgData.payload?.headers?.find((h: any) => (h.name || '').toLowerCase() === 'subject')
             ?.value || '';

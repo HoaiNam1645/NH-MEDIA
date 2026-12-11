@@ -128,6 +128,34 @@ const getPlainTextFromGmailPayload = (payload: any): string => {
     return "";
 };
 
+/**
+ * Gmail stores large MIME text parts behind attachmentId instead of body.data.
+ * Hydrate those parts before extracting HTML/plain text so parsing sees the
+ * complete email, including long forwarded content.
+ */
+const hydrateGmailTextParts = async (
+    payload: any,
+    fetchAttachmentData: (attachmentId: string) => Promise<string>
+): Promise<void> => {
+    const stack = payload ? [payload] : [];
+    while (stack.length > 0) {
+        const part = stack.shift();
+        if (!part) continue;
+        if (part.parts?.length) stack.push(...part.parts);
+
+        const mimeType = String(part.mimeType || '').toLowerCase();
+        const attachmentId = part.body?.attachmentId;
+        if (!mimeType.startsWith('text/') || part.body?.data || !attachmentId) continue;
+
+        try {
+            const data = await fetchAttachmentData(attachmentId);
+            if (data) part.body.data = data;
+        } catch (error) {
+            console.warn(`Unable to hydrate Gmail text attachment ${attachmentId}:`, error);
+        }
+    }
+};
+
 
 export {
     urlSafeBase64Decode,
@@ -135,5 +163,6 @@ export {
     htmlUnescape,
     stripHtmlToText,
     getHtmlFromGmailPayload,
-    getPlainTextFromGmailPayload
+    getPlainTextFromGmailPayload,
+    hydrateGmailTextParts
 };

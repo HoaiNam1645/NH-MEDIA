@@ -50,7 +50,11 @@ export async function syncEmailRefundTotal(scope: RefundScope): Promise<number> 
   });
 
   const uniqueRefunds = new Map<string, number>();
+  let hasFullRefundConfirmation = false;
   refunds.forEach((record) => {
+    if ((record.details as any)?.refund?.fullRefund === true) {
+      hasFullRefundConfirmation = true;
+    }
     const amount = positiveNumber(record.refundAmount || (record.details as any)?.refund?.amount);
     if (amount > 0) uniqueRefunds.set(refundSignature(record), amount);
   });
@@ -80,9 +84,12 @@ export async function syncEmailRefundTotal(scope: RefundScope): Promise<number> 
     const orderTotal = positiveNumber(fees?.orderTotal)
       || positiveNumber(details?.financials?.orderTotal)
       || positiveNumber(order.amount);
-    const cappedTotal = orderTotal > 0
-      ? Math.min(emailRefundTotal, orderTotal)
+    const reconciledTotal = hasFullRefundConfirmation && orderTotal > 0
+      ? orderTotal
       : emailRefundTotal;
+    const cappedTotal = orderTotal > 0
+      ? Math.min(reconciledTotal, orderTotal)
+      : reconciledTotal;
 
     await prisma.record.update({
       where: { id: order.id },
