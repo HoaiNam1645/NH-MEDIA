@@ -25,10 +25,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const rows = await prisma.$queryRaw<Array<{
           id: string; categoryId: string | null; title: string | null; listingTitle: string | null;
           status: string; source: string | null; createdById: string | null; fileUploadedById: string | null;
-          createdAt: Date; updatedAt: Date; imageCount: bigint | number | null;
+          fileUploadedAt: Date | null; createdAt: Date; updatedAt: Date; imageCount: bigint | number | null;
         }>>(Prisma.sql`
           SELECT p.id, p.categoryId, p.title, p.listingTitle, p.status, p.source,
-                 p.createdById, p.fileUploadedById, p.createdAt, p.updatedAt,
+                 p.createdById, p.fileUploadedById, p.fileUploadedAt, p.createdAt, p.updatedAt,
                  JSON_LENGTH(p.images) AS imageCount
           FROM Product p
           WHERE p.teamId = ${auth.teamId} ${creatorFilter}
@@ -138,6 +138,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: STATUS.has(status) ? status : 'DRAFT',
             source: source || 'local',
             fileUploadedById: Array.isArray(images) && images.length > 0 ? auth.userId : null,
+            fileUploadedAt: Array.isArray(images) && images.length > 0 ? new Date() : null,
           },
         });
         if (typeof source === 'string' && source.startsWith('design-item:')) {

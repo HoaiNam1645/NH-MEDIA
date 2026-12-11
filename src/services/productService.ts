@@ -26,6 +26,7 @@ export interface ProductDesignLink {
     accountEmail: string | null;
     orderStatus: string | null;
     productName: string | null;
+    dtLocal?: string;
     details?: any;
   } | null;
 }
@@ -53,6 +54,7 @@ export interface Product {
   updatedAt: string;
   createdByEmail?: string | null;
   fileUploadedByEmail?: string | null;
+  fileUploadedAt?: string | null;
   designLinks: ProductDesignLink[];
 }
 
@@ -160,6 +162,7 @@ function normalize(p: any): Product {
     updatedAt: p.updatedAt,
     createdByEmail: p.createdByEmail ?? null,
     fileUploadedByEmail: p.fileUploadedByEmail ?? null,
+    fileUploadedAt: p.fileUploadedAt ?? null,
     designLinks: Array.isArray(p.designLinks) ? p.designLinks.map((link: any) => ({
       id: link.id,
       productId: link.productId ?? p.id,
@@ -191,6 +194,44 @@ export async function fetchAllProducts(max = 500): Promise<Product[]> {
  */
 export async function fetchDesignProducts(): Promise<Product[]> {
   const { products } = await api.get<{ products: any[] }>('/api/products?designIndex=1');
+  return products.map(normalize);
+}
+
+const dateKeyPlusDays = (dateKey: string, days: number): string => {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+// Convert a calendar midnight in an IANA timezone to its UTC instant.
+const zonedMidnightUtc = (dateKey: string, timeZone: string): string => {
+  const target = Date.parse(`${dateKey}T00:00:00Z`);
+  let guess = target;
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+
+  for (let i = 0; i < 3; i += 1) {
+    const parts = formatter.formatToParts(new Date(guess));
+    const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value || 0);
+    const represented = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
+    guess += target - represented;
+  }
+  return new Date(guess).toISOString();
+};
+
+export async function fetchDesignUploads(params: { from?: string; to?: string; timeZone: string }): Promise<Product[]> {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set('from', zonedMidnightUtc(params.from, params.timeZone));
+  if (params.to) qs.set('to', zonedMidnightUtc(dateKeyPlusDays(params.to, 1), params.timeZone));
+  const { products } = await api.get<{ products: any[] }>(`/api/design-uploads?${qs.toString()}`);
   return products.map(normalize);
 }
 

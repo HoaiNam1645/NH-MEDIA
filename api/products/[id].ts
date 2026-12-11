@@ -58,8 +58,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const previousKeys = new Set(previousFiles.map((file) => String(file?.publicId || file?.url || '')));
         const nextFiles = Array.isArray(images) ? images : [];
         const addedFile = nextFiles.some((file: any) => !previousKeys.has(String(file?.publicId || file?.url || '')));
-        if (nextFiles.length === 0) data.fileUploadedById = null;
-        else if (addedFile) data.fileUploadedById = auth.userId;
+        if (nextFiles.length === 0) {
+          data.fileUploadedById = null;
+          data.fileUploadedAt = null;
+        } else if (addedFile) {
+          data.fileUploadedById = auth.userId;
+          data.fileUploadedAt = new Date();
+        }
       }
       if (status !== undefined && STATUS.has(status)) data.status = status;
       if (categoryId !== undefined) data.categoryId = categoryId || null;

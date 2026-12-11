@@ -87,6 +87,7 @@ const MainContent: React.FC<MainContentProps> = ({ onViewOrderDetails, onResyncO
                                 <DesignQueueTab
                                     records={designRecords}
                                     timeZone={timeZone}
+                                    accountFilter={selectedAccountId}
                                     onViewOrderDetails={onViewOrderDetails}
                                 />
                             </ErrorBoundary>
@@ -114,6 +115,7 @@ const MainContent: React.FC<MainContentProps> = ({ onViewOrderDetails, onResyncO
                             <DesignQueueTab
                                 records={designRecords}
                                 timeZone={timeZone}
+                                accountFilter={selectedAccountId}
                                 onViewOrderDetails={onViewOrderDetails}
                             />
                         </ErrorBoundary>
