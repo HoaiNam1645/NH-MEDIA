@@ -96,6 +96,13 @@ const DesignQueueTab: React.FC<{
   const [assigning, setAssigning] = useState(false);
   const [designClock, setDesignClock] = useState(() => Date.now());
   const uploadDateActive = Boolean(uploadFrom || uploadTo);
+  const clearDesignFilters = () => {
+    setUploadFrom('');
+    setUploadTo('');
+    setDesignStageFilter('all');
+    setUploaderFilter('all');
+    setSearch('');
+  };
 
   const tasks = useMemo<DesignTask[]>(() => records
     .filter((record) => record.kind === 'order' && record.id && record.order_id)
@@ -350,9 +357,10 @@ const DesignQueueTab: React.FC<{
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ngày up Design</label>
-                    <div className="flex gap-2 text-[10px] font-bold">
+                    <div className="flex items-center gap-2 text-[10px] font-bold">
                       <button type="button" onClick={() => { const today = todayInTimeZone(); setUploadFrom(today); setUploadTo(today); }} className="text-blue-600 hover:underline dark:text-blue-400">Hôm nay</button>
                       <button type="button" onClick={() => { setUploadFrom(''); setUploadTo(''); }} className="text-slate-500 hover:underline dark:text-slate-400">Tất cả</button>
+                      <button type="button" onClick={clearDesignFilters} className="border-l border-slate-300 pl-2 text-red-600 hover:underline dark:border-gray-600 dark:text-red-400">Xóa lọc Design</button>
                     </div>
                   </div>
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -410,7 +418,7 @@ const DesignQueueTab: React.FC<{
             <h2 className="text-base font-black text-slate-900 dark:text-white">{currentView.label}</h2>
             <span className="text-sm text-slate-500 dark:text-gray-400">{visibleTasks.length} item</span>
           </div>
-          {(search || designStageFilter !== 'all' || uploaderFilter !== 'all' || uploadDateActive) && <button type="button" onClick={() => { setSearch(''); setDesignStageFilter('all'); setUploaderFilter('all'); setUploadFrom(''); setUploadTo(''); }} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
+          {(search || designStageFilter !== 'all' || uploaderFilter !== 'all' || uploadDateActive) && <button type="button" onClick={clearDesignFilters} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
         </div>
 
         {products === null || uploadedProducts === null ? (
