@@ -129,7 +129,7 @@ export const RULES: Rule[] = [
     platform: "etsy",
     // Also match Etsy case-closure emails. Sellers may forward these samples,
     // so detection must rely on the original subject/body instead of From.
-    query: '{subject:"You have issued a refund" subject:"Your case regarding order"} -subject:"Fwd:"',
+    query: '{subject:"You have issued a refund" subject:"Etsy has issued a refund on your behalf" subject:"Your case regarding order" subject:"Your case has been closed"} -subject:"Fwd:"',
     parseFrom: "body",
   },
 
@@ -275,7 +275,7 @@ const extractEtsyCancellation = (body: string) => {
 const extractEtsyRefund = (subject: string, body: string) => {
   const text = body.includes('<') ? stripHtmlBasic(body) : body;
   const refundMatch = text.match(
-    /You\s+have\s+issued[\s\S]{0,200}?\s+a\s+refund\s+of\s*([^\d\n]*)([\d.,]+)(?:\s*([A-Z]{3}))?\s+for\s+order\s+number\s*#?\s*(\d+)/i,
+    /(?:You\s+have|Etsy\s+has)\s+issued[\s\S]{0,200}?\s+a\s+refund\s+of\s*([^\d\n]*)([\d.,]+)(?:\s*([A-Z]{3}))?\s+for\s+order\s+number\s*#?\s*(\d+)/i,
   );
   if (refundMatch) {
     const subjectOrderId = subject.match(/Order\s*#\s*(\d+)/i)?.[1];
@@ -293,6 +293,8 @@ const extractEtsyRefund = (subject: string, body: string) => {
 
   const closedCaseOrderId = subject.match(
     /(?:Fwd:\s*)?Your\s+case\s+regarding\s+order\s*#\s*(\d+)\s+is\s+now\s+closed/i,
+  )?.[1] || subject.match(
+    /(?:Fwd:\s*)?Your\s+case\s+has\s+been\s+closed\s*\(\s*Order\s*#\s*(\d+)\s*\)/i,
   )?.[1];
   if (!closedCaseOrderId) return null;
 
