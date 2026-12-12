@@ -61,9 +61,10 @@ const formatOverdueTime = (milliseconds: number): string => {
 const DesignQueueTab: React.FC<{
   records: OrderRecord[];
   timeZone: string;
+  orderDateRange: { from: string; to: string };
   onViewOrderDetails: (recordId: string) => void;
   accountFilter?: string;
-}> = ({ records, timeZone, onViewOrderDetails, accountFilter = 'all' }) => {
+}> = ({ records, timeZone, orderDateRange, onViewOrderDetails, accountFilter = 'all' }) => {
   const { setRecords } = useDashboard();
   const { addNotification } = useNotification();
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -219,17 +220,22 @@ const DesignQueueTab: React.FC<{
     return task.hasDesignFiles && !!key && (!uploadFrom || key >= uploadFrom) && (!uploadTo || key <= uploadTo);
   };
 
-  const designUploaders = useMemo(() => [...new Set(tasksWithFolders
+  const orderScopedTasks = useMemo(() => tasksWithFolders.filter((task) => {
+    const key = dateKey(task.dtLocal);
+    return !!key && key >= orderDateRange.from && key <= orderDateRange.to;
+  }), [tasksWithFolders, orderDateRange.from, orderDateRange.to, timeZone]);
+
+  const designUploaders = useMemo(() => [...new Set(orderScopedTasks
     .filter((task) => !uploadDateActive || matchesUploadDate(task))
     .map((task) => task.designUploader)
-    .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [tasksWithFolders, uploadDateActive, uploadFrom, uploadTo, timeZone]);
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [orderScopedTasks, uploadDateActive, uploadFrom, uploadTo, timeZone]);
 
   const tasksForStageCounts = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return tasksWithFolders
+    return orderScopedTasks
       .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
-  }, [tasksWithFolders, search, uploaderFilter]);
+  }, [orderScopedTasks, search, uploaderFilter]);
 
   const designStageOptions = useMemo(() => {
     const counts = tasksForStageCounts.reduce<Record<DesignStage, number>>((result, task) => {
@@ -246,11 +252,11 @@ const DesignQueueTab: React.FC<{
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return tasksWithFolders
+    return orderScopedTasks
       .filter((task) => designStageFilter === 'all' || task.designStage === designStageFilter)
       .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
-  }, [tasksWithFolders, designStageFilter, search, uploaderFilter]);
+  }, [orderScopedTasks, designStageFilter, search, uploaderFilter]);
 
   const uploadScopedTasks = useMemo(
     () => uploadDateActive ? filteredTasks.filter(matchesUploadDate) : filteredTasks,
@@ -338,7 +344,7 @@ const DesignQueueTab: React.FC<{
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">Design workspace</p>
                 <h1 className="mt-1 text-xl font-black tracking-tight md:text-2xl">Quản lý Design</h1>
-                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Thống kê Design hoàn thành theo ngày upload file, độc lập với ngày tạo order.</p>
+                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Kết hợp lọc theo ngày tạo order và ngày upload Design.</p>
               </div>
               <div className="grid w-full gap-3 md:grid-cols-2 xl:grid-cols-[minmax(20rem,1.2fr)_13rem_17rem_minmax(18rem,1fr)]">
                 <div>

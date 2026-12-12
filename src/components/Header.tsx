@@ -72,7 +72,6 @@ const Header: React.FC = () => {
   const currentSegment = location.pathname.split('/').filter(Boolean)[0] || '';
   const showDataFilters = ['overview', 'orders', 'design', 'analytics', 'support', 'fulfill', 'kpi'].includes(currentSegment);
   const showGlobalSearch = showDataFilters && (activeTab === 'Products' || activeTab === 'Support' || activeTab === 'Fulfill');
-  const isDesignWorkspace = activeTab === 'Design' || (activeTab === 'Overview' && role === 'design');
 
   useEffect(() => {
     setIsSearchExpanded(false);
@@ -295,7 +294,7 @@ const Header: React.FC = () => {
           )}
 
           {showDataFilters && <>
-          {!isDesignWorkspace && <DateRangePicker />}
+          <DateRangePicker />
 
           <select
             value={selectedAccountId}
@@ -474,10 +473,10 @@ const Header: React.FC = () => {
                 </div>
               </div>
             )}
-            {!isDesignWorkspace && <div className="w-full">
+            <div className="w-full">
               <label className="block text-xs font-bold text-gray-400 dark:text-gray-500 mb-1.5 uppercase tracking-wider">Date Range</label>
               <DateRangePicker />
-            </div>}
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
