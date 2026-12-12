@@ -76,10 +76,10 @@ const DesignQueueTab: React.FC<{
     day: '2-digit',
   }).format(new Date());
   const [uploadFrom, setUploadFrom] = useState(() => {
-    try { return sessionStorage.getItem('designQueue.uploadFrom') ?? todayInTimeZone(); } catch { return todayInTimeZone(); }
+    try { return sessionStorage.getItem('designQueue.uploadFrom') ?? ''; } catch { return ''; }
   });
   const [uploadTo, setUploadTo] = useState(() => {
-    try { return sessionStorage.getItem('designQueue.uploadTo') ?? todayInTimeZone(); } catch { return todayInTimeZone(); }
+    try { return sessionStorage.getItem('designQueue.uploadTo') ?? ''; } catch { return ''; }
   });
   const [activeView, setActiveViewState] = useState<DesignView>(() => {
     try { const v = localStorage.getItem('designQueue.activeView'); return (['all', 'unclassified', 'missing', 'overdue', 'team', 'outsource'] as string[]).includes(v || '') ? v as DesignView : 'missing'; } catch { return 'missing'; }
@@ -227,26 +227,27 @@ const DesignQueueTab: React.FC<{
     return task.hasDesignFiles && !!key && (!uploadFrom || key >= uploadFrom) && (!uploadTo || key <= uploadTo);
   };
 
-  const orderScopedTasks = useMemo(() => tasksWithFolders.filter((task) => {
-    const key = dateKey(task.dtLocal);
-    return !!key && key >= orderDateRange.from && key <= orderDateRange.to;
-  }), [tasksWithFolders, orderDateRange.from, orderDateRange.to, timeZone]);
+  const dateScopedTasks = useMemo(() => {
+    if (uploadDateActive) return tasksWithFolders.filter(matchesUploadDate);
+    return tasksWithFolders.filter((task) => {
+      const key = dateKey(task.dtLocal);
+      return !!key && key >= orderDateRange.from && key <= orderDateRange.to;
+    });
+  }, [tasksWithFolders, uploadDateActive, uploadFrom, uploadTo, orderDateRange.from, orderDateRange.to, timeZone]);
 
-  const designUploaders = useMemo(() => [...new Set(orderScopedTasks
-    .filter((task) => !uploadDateActive || matchesUploadDate(task))
+  const designUploaders = useMemo(() => [...new Set(dateScopedTasks
     .map((task) => task.designUploader)
-    .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [orderScopedTasks, uploadDateActive, uploadFrom, uploadTo, timeZone]);
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b)), [dateScopedTasks]);
 
   const tasksForStageCounts = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return orderScopedTasks
+    return dateScopedTasks
       .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
-  }, [orderScopedTasks, search, uploaderFilter]);
+  }, [dateScopedTasks, search, uploaderFilter]);
 
   const designStageOptions = useMemo(() => {
     const counts = tasksForStageCounts.reduce<Record<DesignStage, number>>((result, task) => {
-      if (task.designStage === 'completed' && uploadDateActive && !matchesUploadDate(task)) return result;
       result[task.designStage] += 1;
       return result;
     }, { 'missing-folder': 0, 'folder-only': 0, completed: 0 });
@@ -255,28 +256,23 @@ const DesignQueueTab: React.FC<{
       { value: 'folder-only' as const, label: 'Đã có folder', count: counts['folder-only'] },
       { value: 'completed' as const, label: 'Đã hoàn thành', count: counts.completed },
     ];
-  }, [tasksForStageCounts, uploadDateActive, uploadFrom, uploadTo, timeZone]);
+  }, [tasksForStageCounts]);
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return orderScopedTasks
+    return dateScopedTasks
       .filter((task) => designStageFilter === 'all' || task.designStage === designStageFilter)
       .filter((task) => uploaderFilter === 'all' || task.designUploader === uploaderFilter)
       .filter((task) => !query || task.orderId.toLowerCase().includes(query) || task.productName.toLowerCase().includes(query) || task.account.toLowerCase().includes(query));
-  }, [orderScopedTasks, designStageFilter, search, uploaderFilter]);
-
-  const uploadScopedTasks = useMemo(
-    () => uploadDateActive ? filteredTasks.filter(matchesUploadDate) : filteredTasks,
-    [filteredTasks, uploadDateActive, uploadFrom, uploadTo, timeZone]
-  );
+  }, [dateScopedTasks, designStageFilter, search, uploaderFilter]);
 
   // Tab totals represent the same filtered dataset as the cards below.
   const missingTasks = useMemo(() => filteredTasks.filter((task) => !TERMINAL_STATUSES.has(task.status) && !task.hasDesignFiles), [filteredTasks]);
   const overdueTasks = useMemo(() => filteredTasks.filter((task) => task.overdueMs > 0), [filteredTasks]);
-  const allDesignTasks = useMemo(() => uploadScopedTasks.filter((task) => !!task.match), [uploadScopedTasks]);
+  const allDesignTasks = useMemo(() => filteredTasks.filter((task) => !!task.match), [filteredTasks]);
   const unclassifiedTasks = useMemo(() => allDesignTasks.filter((task) => !task.designType), [allDesignTasks]);
-  const teamTasks = useMemo(() => uploadScopedTasks.filter((task) => task.designType === 'TEAM'), [uploadScopedTasks]);
-  const outsourceTasks = useMemo(() => uploadScopedTasks.filter((task) => task.designType === 'OUTSOURCE'), [uploadScopedTasks]);
+  const teamTasks = useMemo(() => filteredTasks.filter((task) => task.designType === 'TEAM'), [filteredTasks]);
+  const outsourceTasks = useMemo(() => filteredTasks.filter((task) => task.designType === 'OUTSOURCE'), [filteredTasks]);
 
   const activeTasks = activeView === 'all'
     ? allDesignTasks
@@ -351,7 +347,7 @@ const DesignQueueTab: React.FC<{
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">Design workspace</p>
                 <h1 className="mt-1 text-xl font-black tracking-tight md:text-2xl">Quản lý Design</h1>
-                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Kết hợp lọc theo ngày tạo order và ngày upload Design.</p>
+                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-300">Lọc theo ngày up Design; xóa lọc để quay về ngày tạo order.</p>
               </div>
               <div className="grid w-full gap-3 md:grid-cols-2 xl:grid-cols-[minmax(20rem,1.2fr)_13rem_17rem_minmax(18rem,1fr)]">
                 <div>
