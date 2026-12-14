@@ -5,6 +5,7 @@ import { useUI } from '../contexts/UIContext';
 import { EtsyFees } from '../types';
 import ImportEtsyCsvModal from './ImportEtsyCsvModal';
 import ImportFfCostModal from './ImportFfCostModal';
+import ImportDsCostModal from './ImportDsCostModal';
 
 import { timezones } from '../utils/timezones';
 import ThemeToggle from './ThemeToggle';
@@ -81,8 +82,12 @@ const Header: React.FC = () => {
   const [isImportCsvOpen, setIsImportCsvOpen] = useState(false);
   const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
   const [isImportFfCostOpen, setIsImportFfCostOpen] = useState(false);
+  const [isImportDsCostOpen, setIsImportDsCostOpen] = useState(false);
   const handleFfCostImported = useCallback((costByRecordId: { [recordId: string]: number }) => {
     setRecords(prev => prev.map(r => (r.id && costByRecordId[r.id] != null ? { ...r, cost_total: costByRecordId[r.id] } : r)));
+  }, [setRecords]);
+  const handleDsCostImported = useCallback((costByRecordId: { [recordId: string]: number }) => {
+    setRecords(prev => prev.map(r => (r.id && costByRecordId[r.id] != null ? { ...r, design_cost: costByRecordId[r.id] } : r)));
   }, [setRecords]);
 
   const handleCsvImported = useCallback((matchedFees: { [orderId: string]: EtsyFees }) => {
@@ -350,6 +355,7 @@ const Header: React.FC = () => {
                   <div className="absolute right-0 mt-2 w-56 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg z-50 py-1">
                     <button onClick={() => { setIsImportMenuOpen(false); setIsImportCsvOpen(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">Etsy Sold Orders (CSV)</button>
                     <button onClick={() => { setIsImportMenuOpen(false); setIsImportFfCostOpen(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">FF cost (Excel)</button>
+                    <button onClick={() => { setIsImportMenuOpen(false); setIsImportDsCostOpen(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">DS cost (Excel)</button>
                   </div>
                 </>
               )}
@@ -546,6 +552,13 @@ const Header: React.FC = () => {
         <ImportFfCostModal
           onClose={() => setIsImportFfCostOpen(false)}
           onImported={handleFfCostImported}
+        />
+      )}
+
+      {isImportDsCostOpen && (
+        <ImportDsCostModal
+          onClose={() => setIsImportDsCostOpen(false)}
+          onImported={handleDsCostImported}
         />
       )}
 
