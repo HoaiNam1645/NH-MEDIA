@@ -30,6 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     teamId: user.teamId,
     role: user.role,
     email: user.email,
+    sessionVersion: user.sessionVersion,
   });
 
   return res.status(200).json({

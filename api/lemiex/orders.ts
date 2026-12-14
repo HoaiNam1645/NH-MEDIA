@@ -11,7 +11,7 @@ import { LEMIEX_BASE, getLemiexConfig, lemiexGet, LemiexError } from '../_lib/le
 //     ffCode = LMX-{lemiex order id}, orderStatus → PRODUCING.
 //   GET /api/lemiex/orders?id={lemiexOrderId}  → order detail (tracking/status/cost)
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   try {

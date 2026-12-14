@@ -7,7 +7,7 @@ import { normalizeSellerCodes, assertCodesAvailable, SellerCodeError } from '../
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'GET') {
-      const auth = requireAuth(req, res);
+      const auth = await requireAuth(req, res);
       if (!auth) return;
 
       const deletedFilter = Array.isArray(req.query.deleted) ? req.query.deleted[0] : req.query.deleted;
@@ -35,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'POST') {
       // Owner: full control. Leader: may create non-owner accounts inside their own seller team.
-      const auth = requireAuth(req, res);
+      const auth = await requireAuth(req, res);
       if (!auth) return;
       if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
         return res.status(403).json({ message: 'Owner or leader role required' });

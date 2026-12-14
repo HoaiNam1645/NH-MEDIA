@@ -11,7 +11,7 @@ import { badRequest, methodNotAllowed, serverError } from '../_lib/helpers.js';
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'GET') {
-      const auth = requireAuth(req, res);
+      const auth = await requireAuth(req, res);
       if (!auth) return;
       const teams = await prisma.sellerTeam.findMany({
         where: { teamId: auth.teamId },
@@ -29,7 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST') {
-      const auth = requireOwner(req, res);
+      const auth = await requireOwner(req, res);
       if (!auth) return;
       const name = String(req.body?.name ?? '').trim();
       if (!name) return badRequest(res, 'Team name is required');

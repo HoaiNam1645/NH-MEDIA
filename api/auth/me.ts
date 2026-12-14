@@ -3,7 +3,7 @@ import { prisma } from '../_lib/prisma.js';
 import { requireAuth } from '../_lib/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   const user = await prisma.user.findUnique({

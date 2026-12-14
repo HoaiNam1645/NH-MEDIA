@@ -8,7 +8,7 @@ import { lemiexGet, LemiexError } from '../_lib/lemiex.js';
 //   GET /api/lemiex/catalog?what=styles|colors|sizes|variants
 //     &line=embroidery|print &style=&color=&size=&search=&page=&per_page=
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);

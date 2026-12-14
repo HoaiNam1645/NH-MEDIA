@@ -15,7 +15,7 @@ import { badRequest, methodNotAllowed, serverError } from '../_lib/helpers.js';
  * Everything is stored per-team in DigitalOcean Spaces.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);

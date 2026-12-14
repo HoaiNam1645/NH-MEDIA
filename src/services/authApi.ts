@@ -38,6 +38,11 @@ export async function fetchMe(): Promise<AuthUser | null> {
   }
 }
 
+export async function validateSession(): Promise<void> {
+  if (!getToken()) return;
+  await api.get('/api/auth/me');
+}
+
 export function logout() {
   clearToken();
 }

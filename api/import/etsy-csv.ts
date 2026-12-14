@@ -48,7 +48,7 @@ const SOLD_ORDER_ITEMS_ONLY_HEADERS = [
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
   if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
     return res.status(403).json({ message: 'Owner or leader role required' });

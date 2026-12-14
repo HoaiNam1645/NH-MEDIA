@@ -5,7 +5,7 @@ import { visibleCreatorIds } from '../_lib/teamScope.js';
 import { badRequest, methodNotAllowed, notFound, parseId, serverError } from '../_lib/helpers.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   const id = parseId(req.query.id);

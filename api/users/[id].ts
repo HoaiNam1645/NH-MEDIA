@@ -10,7 +10,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (req.method === 'PATCH') {
-      const auth = requireAuth(req, res);
+      const auth = await requireAuth(req, res);
       if (!auth) return;
       if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
         return res.status(403).json({ message: 'Owner or leader role required' });
@@ -40,6 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (allowedAccounts !== undefined) data.allowedAccounts = allowedAccounts;
       if (typeof password === 'string' && password.length >= 6) {
         data.password = await hashPassword(password);
+        data.sessionVersion = { increment: 1 };
       }
       if (sellerCodes !== undefined) {
         try {
@@ -70,7 +71,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'DELETE') {
-      const auth = requireAuth(req, res);
+      const auth = await requireAuth(req, res);
       if (!auth) return;
       if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
         return res.status(403).json({ message: 'Owner or leader role required' });

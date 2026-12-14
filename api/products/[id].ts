@@ -9,7 +9,7 @@ import { deleteImage as deleteSpacesImage, isSpacesImage } from '../_lib/spaces.
 const STATUS = new Set(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   const id = parseId(req.query.id);

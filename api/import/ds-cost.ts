@@ -12,7 +12,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
   if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
     return res.status(403).json({ message: 'Owner or leader role required' });

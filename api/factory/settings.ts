@@ -40,7 +40,7 @@ async function saveConfig(provider: FactoryProvider, teamId: string, merged: any
 //   GET  /api/factory/settings?provider=...
 //   POST /api/factory/settings { provider, ...fields } → saves + live-tests
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireOwner(req, res);
+  const auth = await requireOwner(req, res);
   if (!auth) return;
 
   try {

@@ -29,7 +29,7 @@ function cacheSet(key: string, body: any) {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
 

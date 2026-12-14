@@ -7,7 +7,7 @@ import { getLemiexConfig, getLemiexToken, clearLemiexToken, lemiexSettingKey, Le
 // Owner-only Lemiex connection settings. The password / api key are write-only:
 // GET never returns them, only whether they are set.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireOwner(req, res);
+  const auth = await requireOwner(req, res);
   if (!auth) return;
 
   try {

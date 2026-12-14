@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchMe, logout as logoutApi, AuthUser } from '../services/authApi';
+import { fetchMe, logout as logoutApi, validateSession, AuthUser } from '../services/authApi';
 
 /**
  * Backwards-compatible shape used by App.tsx & contexts:
@@ -68,8 +68,21 @@ export const useAuthLogic = () => {
   useEffect(() => {
     refresh();
     const onAuthChanged = () => refresh();
+    const checkSession = () => { void validateSession().catch(() => { /* 401 is handled by apiClient */ }); };
+    const onVisibilityChange = () => { if (document.visibilityState === 'visible') checkSession(); };
+    const onStorage = (event: StorageEvent) => { if (event.key === 'nh_auth_token') void refresh(); };
+    const timer = window.setInterval(checkSession, 30_000);
     window.addEventListener('nh:auth-changed', onAuthChanged);
-    return () => window.removeEventListener('nh:auth-changed', onAuthChanged);
+    window.addEventListener('focus', checkSession);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('nh:auth-changed', onAuthChanged);
+      window.removeEventListener('focus', checkSession);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [refresh]);
 
   const logout = useCallback(async () => {

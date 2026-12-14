@@ -63,8 +63,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       // Without this the session goes zombie: the token is gone but the app keeps
       // rendering cached data, and every later call fails with "Missing or invalid
       // Authorization header". Tell the app so it drops back to the login screen.
-      // Login/logout calls are skipped — a bad password would bounce the user.
-      if (typeof window !== 'undefined' && !path.startsWith('/api/auth/')) {
+      // Credential requests are skipped — a bad password should not bounce a
+      // different session. `/auth/me` must notify the app when a token is revoked.
+      const credentialRequest = path === '/api/auth/login' || path === '/api/auth/register';
+      if (typeof window !== 'undefined' && !credentialRequest) {
         window.dispatchEvent(new CustomEvent('nh:auth-changed'));
       }
     }

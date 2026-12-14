@@ -9,7 +9,7 @@ import { requireOwner } from '../_lib/auth.js';
 import { badRequest, methodNotAllowed, notFound, serverError, parseId } from '../_lib/helpers.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireOwner(req, res);
+  const auth = await requireOwner(req, res);
   if (!auth) return;
 
   const id = parseId(req.query.id);

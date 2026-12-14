@@ -5,7 +5,7 @@ import { badRequest, methodNotAllowed, notFound, parseDate, parseId, serverError
 import { visibleAccountEmails } from '../_lib/teamScope.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return;
 
   const id = parseId(req.query.id);
