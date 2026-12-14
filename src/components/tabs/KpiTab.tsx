@@ -97,13 +97,16 @@ const KpiTab: React.FC = () => {
         return () => worker.terminate();
     }, []);
 
-    // Leader is locked to their own team.
+    // Leaders are locked to their team; other non-owner viewers are locked to
+    // their own seller id. Seller ownership is resolved from each item's SKU.
     const viewer = useMemo(
-        () => users.find(u => u.email.toLowerCase() === (user?.email || '').toLowerCase()) || null,
+        () => users.find(u => u.id === user?.uid) || null,
         [users, user]
     );
     const isLeader = role === 'leader';
+    const isSellerView = role !== 'owner' && !isLeader;
     const effectiveTeamFilter = isLeader ? (viewer?.sellerTeamId ?? '__none__') : teamFilter;
+    const effectiveSellerFilter = isSellerView ? user?.uid ?? '__none__' : null;
     const kpiRecords = useMemo(
         () => selectedAccountId === 'all' ? records : records.filter(record => record.account === selectedAccountId),
         [records, selectedAccountId]
@@ -121,9 +124,10 @@ const KpiTab: React.FC = () => {
             teams,
             timeZone,
             teamFilter: effectiveTeamFilter,
+            sellerFilter: effectiveSellerFilter,
             range: filterDateRange,
         });
-    }, [kpiRecords, users, teams, timeZone, effectiveTeamFilter, filterDateRange, loading]);
+    }, [kpiRecords, users, teams, timeZone, effectiveTeamFilter, effectiveSellerFilter, filterDateRange, loading]);
 
     const canViewKpi = role === 'owner' || role === 'leader' || !!permissions?.viewKpi;
     if (!canViewKpi) {
@@ -147,13 +151,13 @@ const KpiTab: React.FC = () => {
             {/* Toolbar: title + team scope */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
-                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Seller KPI</h2>
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{isSellerView ? 'My KPI' : 'Seller KPI'}</h2>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                         {filterDateRange.from} → {filterDateRange.to} · ranked by Net
                         {kpi ? ` · Attribution ${kpi.totals.attributionRate}%` : ''}
                     </p>
                 </div>
-                {!isLeader ? (
+                {role === 'owner' ? (
                     <select
                         value={teamFilter}
                         onChange={e => setTeamFilter(e.target.value)}
@@ -164,9 +168,13 @@ const KpiTab: React.FC = () => {
                             <option key={t.id} value={t.id}>{t.name}</option>
                         ))}
                     </select>
-                ) : (
+                ) : isLeader ? (
                     <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
                         Team: {viewer?.sellerTeamId ? (teams.find(t => t.id === viewer.sellerTeamId)?.name ?? '—') : 'Not assigned'}
+                    </span>
+                ) : (
+                    <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                        SKU: {viewer?.sellerCodes?.length ? viewer.sellerCodes.join(', ') : 'Not assigned'}
                     </span>
                 )}
             </div>
@@ -267,8 +275,8 @@ const KpiTab: React.FC = () => {
                                 <div className="flex items-center gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
                                     <div className="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">🏆</div>
                                     <div>
-                                        <h3 className="text-base font-semibold text-gray-900 dark:text-white leading-tight">Seller Leaderboard</h3>
-                                        <p className="text-xs text-gray-500 dark:text-gray-400">Ranked by Net</p>
+                                        <h3 className="text-base font-semibold text-gray-900 dark:text-white leading-tight">{isSellerView ? 'My Seller Performance' : 'Seller Leaderboard'}</h3>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400">{isSellerView ? 'Attributed from your SKU codes' : 'Ranked by Net'}</p>
                                     </div>
                                 </div>
                                 <div className="overflow-x-auto">

@@ -98,6 +98,8 @@ export interface ComputeKpiOptions {
   timeZone: string;
   /** 'all' or a SellerTeam id — limits sellers/teams/daily/totals to that team. */
   teamFilter: string;
+  /** User id for seller self-service views. Attribution remains SKU-based. */
+  sellerFilter?: string | null;
   /** The active filter range — drives the chart bucket size (day/week/month). */
   range?: { from: string; to: string };
 }
@@ -207,7 +209,7 @@ const orderNetForKpi = (record: AppRecord, fees: any): number => {
   return roundMoney(orderTotal * (1 - ETSY_FALLBACK_FEE_RATE));
 };
 
-export function computeKpi({ records, users, teams, timeZone, teamFilter, range }: ComputeKpiOptions): KpiResult {
+export function computeKpi({ records, users, teams, timeZone, teamFilter, sellerFilter, range }: ComputeKpiOptions): KpiResult {
   const granularity: KpiGranularity = range ? pickGranularity(range.from, range.to) : 'day';
   const teamName = (id: string | null) =>
     id ? (teams.find(t => t.id === id)?.name ?? 'Unknown team') : 'No team';
@@ -216,7 +218,10 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
   const codeMap = new Map<string, KpiUser>();
   users.forEach(u => (u.sellerCodes || []).forEach(c => codeMap.set(String(c).toUpperCase(), u)));
 
-  const inScope = (u: KpiUser) => teamFilter === 'all' || u.sellerTeamId === teamFilter;
+  const inScope = (u: KpiUser) => sellerFilter
+    ? u.id === sellerFilter
+    : teamFilter === 'all' || u.sellerTeamId === teamFilter;
+  const isRestrictedScope = !!sellerFilter || teamFilter !== 'all';
 
   const sellerAgg = new Map<string, SellerKpiRow & { orderIds: Set<string> }>();
   const ensureSeller = (u: KpiUser) => {
@@ -250,7 +255,7 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
 
   for (const r of records) {
     if (r.kind !== 'order' || r.source !== 'Etsy_Sales' || isCancelledOrder(r)) continue;
-    totalOrders++;
+    if (!isRestrictedScope) totalOrders++;
 
     const fees: any = (r as any).etsy_fees;
     const itemSkus = Array.isArray((r as any).details?.items)
@@ -263,7 +268,7 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
       : [];
     const skus = itemSkus.length > 0 ? itemSkus : fallbackSkus;
     if (skus.length === 0) {
-      noSku++;
+      if (!isRestrictedScope) noSku++;
       continue;
     }
     if (fees?.currency) currency = fees.currency;
@@ -281,7 +286,7 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
         else shares.set(owner.id, { user: owner, count: 1 });
       } else {
         unknownCount++;
-        if (!seenUnknown.has(prefix)) {
+        if (!isRestrictedScope && !seenUnknown.has(prefix)) {
           seenUnknown.add(prefix);
           unknownPrefixCounts.set(prefix, (unknownPrefixCounts.get(prefix) || 0) + 1);
         }
@@ -289,7 +294,7 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
     }
 
     if (shares.size === 0) {
-      unknownOnly++;
+      if (!isRestrictedScope) unknownOnly++;
       continue;
     }
 
@@ -322,13 +327,14 @@ export function computeKpi({ records, users, teams, timeZone, teamFilter, range 
       row.profit += orderProfit * share;
 
       // Daily stacking key: team when viewing All, seller email otherwise.
-      const key = teamFilter === 'all' ? row.teamName : row.email;
+      const key = sellerFilter ? row.email : teamFilter === 'all' ? row.teamName : row.email;
       let bucket = dailyMap.get(day);
       if (!bucket) { bucket = {}; dailyMap.set(day, bucket); }
       bucket[key] = (bucket[key] || 0) + orderNet * share;
     });
 
     if (orderInScope) {
+      if (isRestrictedScope) totalOrders++;
       attributedOrders++;
       shares.forEach(({ user, count }) => {
         if (!inScope(user)) return;
