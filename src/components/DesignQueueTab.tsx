@@ -14,6 +14,34 @@ type DesignView = 'all' | 'unclassified' | 'missing' | 'overdue' | 'team' | 'out
 type DesignStage = 'missing-folder' | 'folder-only' | 'completed';
 const DESIGN_OVERDUE_MS = 2 * 24 * 60 * 60 * 1000;
 const TERMINAL_STATUSES = new Set(['SHIPPED', 'CANCELLED', 'REFUND']);
+const ETSY_FALLBACK_FEE_RATE = 0.145;
+
+const orderNet = (input: {
+  status: string;
+  amount: number;
+  refundAmount: number | null;
+  orderTotal: number;
+  fees?: any;
+}): number => {
+  if (input.status === 'CANCELLED') return 0;
+  const originalTotal = Number(input.fees?.orderTotal || input.orderTotal || input.amount || 0);
+  const fullRefund = input.status === 'REFUND'
+    && (input.refundAmount == null || originalTotal <= 0 || input.refundAmount >= originalTotal - 0.01);
+  if (fullRefund) return 0;
+
+  const estimatedNet = input.fees?.estActualNet == null ? null : Number(input.fees.estActualNet);
+  if (estimatedNet != null && Number.isFinite(estimatedNet)) return Math.round(estimatedNet * 100) / 100;
+
+  const rawNet = input.fees?.orderNet == null ? null : Number(input.fees.orderNet);
+  if (rawNet != null && Number.isFinite(rawNet) && rawNet > 0) {
+    const rawFees = Number(input.fees?.cardFees || 0);
+    const normalized = rawNet > originalTotal && rawNet + rawFees > 0
+      ? (originalTotal * rawNet) / (rawNet + rawFees)
+      : rawNet;
+    return Math.round(normalized * 100) / 100;
+  }
+  return Math.round(originalTotal * (1 - ETSY_FALLBACK_FEE_RATE) * 100) / 100;
+};
 
 type DesignTask = {
   key: string;
@@ -29,6 +57,7 @@ type DesignTask = {
   quantity: number;
   itemPrice: number;
   orderTotal: number;
+  net: number;
   currency: string;
   image?: string;
   account: string;
@@ -131,6 +160,10 @@ const DesignQueueTab: React.FC<{
       return items.map((item, index) => {
         const designItemKey = makeDesignItemKey(record.id, index);
         const details = record.details as any;
+        const amount = Number(record.amount || 0);
+        const orderTotal = Number(details?.financials?.orderTotal || amount);
+        const refundAmount = record.refund_amount == null ? null : Number(record.refund_amount);
+        const status = record.order_status || 'NEW';
         return {
           key: `${record.id}-${index}`,
           recordId: record.id!,
@@ -144,7 +177,8 @@ const DesignQueueTab: React.FC<{
           buyerMessage: String(details?.buyerMessage || '').trim(),
           quantity: item.quantity || 1,
           itemPrice: Number(item.price || 0),
-          orderTotal: Number(details?.financials?.orderTotal || record.amount || 0),
+          orderTotal,
+          net: orderNet({ status, amount, refundAmount, orderTotal, fees: record.etsy_fees }),
           currency: record.currency || details?.detectedCurrency || '',
           image: getHighResImageUrl(item.image),
           account: record.account,
@@ -152,12 +186,12 @@ const DesignQueueTab: React.FC<{
           customerName: String(details?.customerName || ''),
           customerEmail: String(details?.customerEmail || ''),
           shippingAddress: details?.shippingAddress || null,
-          status: record.order_status || 'NEW',
+          status,
           dtLocal: record.dt_local,
           ffCode: record.ff_code || '',
           ffCost: Number(record.cost_total || 0),
           designCost: Number(record.design_cost || 0),
-          refundAmount: Number(record.refund_amount || 0),
+          refundAmount: refundAmount ?? 0,
           trackingCode: record.tracking_code || '',
           ffNote: record.ff_note || '',
           designItemKey,
@@ -204,6 +238,10 @@ const DesignQueueTab: React.FC<{
       if (accountFilter !== 'all' && record.accountEmail !== accountFilter) return [];
       const details = record.details || {};
       const item = details.items?.[link.itemIndex] || { name: record.productName || product.title || 'Untitled product', quantity: 1 };
+      const amount = Number(record.amount || 0);
+      const orderTotal = Number(details.financials?.orderTotal || amount);
+      const refundAmount = record.refundAmount == null ? null : Number(record.refundAmount);
+      const status = record.orderStatus || 'NEW';
       return [{
         key: `${record.id}-${link.itemIndex}`,
         recordId: record.id,
@@ -217,7 +255,8 @@ const DesignQueueTab: React.FC<{
         buyerMessage: String(details.buyerMessage || '').trim(),
         quantity: item.quantity || 1,
         itemPrice: Number(item.price || 0),
-        orderTotal: Number(details.financials?.orderTotal || record.amount || 0),
+        orderTotal,
+        net: orderNet({ status, amount, refundAmount, orderTotal, fees: record.etsyFees }),
         currency: record.currency || details.detectedCurrency || '',
         image: getHighResImageUrl(item.image),
         account: record.accountEmail || '',
@@ -225,12 +264,12 @@ const DesignQueueTab: React.FC<{
         customerName: String(details.customerName || ''),
         customerEmail: String(details.customerEmail || ''),
         shippingAddress: details.shippingAddress || null,
-        status: record.orderStatus || 'NEW',
+        status,
         dtLocal: record.dtLocal || product.fileUploadedAt || product.updatedAt,
         ffCode: record.ffCode || '',
         ffCost: Number(record.costTotal || 0),
         designCost: Number(record.designCost || 0),
-        refundAmount: Number(record.refundAmount || 0),
+        refundAmount: refundAmount ?? 0,
         trackingCode: record.trackingCode || '',
         ffNote: record.ffNote || '',
         designItemKey: link.designItemKey,
@@ -367,7 +406,7 @@ const DesignQueueTab: React.FC<{
         'Personalization': task.personalization,
         'Số lượng': task.quantity,
         'Giá item': task.itemPrice,
-        'Order Total': task.orderTotal,
+        'Net': task.net,
         'Tiền tệ': task.currency,
         'Loại Design': task.designType === 'TEAM' ? 'Team làm' : task.designType === 'OUTSOURCE' ? 'Làm ngoài' : 'Chưa phân loại',
         'Trạng thái Design': stageLabel[task.designStage],

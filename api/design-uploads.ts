@@ -79,6 +79,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 ffCode: true,
                 trackingCode: true,
                 ffNote: true,
+                etsyFees: true,
                 details: true,
               },
             },

@@ -35,6 +35,7 @@ export interface ProductDesignLink {
     ffCode?: string | null;
     trackingCode?: string | null;
     ffNote?: string | null;
+    etsyFees?: any;
     details?: any;
   } | null;
 }
