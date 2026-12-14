@@ -7,7 +7,7 @@ import { getPermittedTabs } from '../utils/permissions';
 
 
 const TabSettings: React.FC = () => {
-    const { role, permissions } = useDashboard();
+    const { user, role, permissions } = useDashboard();
     const {
         tabOrder,
         hiddenTabs,
@@ -91,6 +91,29 @@ const TabSettings: React.FC = () => {
 
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto px-6 py-4">
+
+                    {/* Current session */}
+                    <div className="mb-6">
+                        <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                            Signed In Account
+                        </h3>
+                        <div className="flex items-center gap-3 border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-900/20">
+                            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold uppercase text-white">
+                                {(user.email || '?').slice(0, 2)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-gray-900 dark:text-white" title={user.email || undefined}>
+                                    {user.email || 'Unknown account'}
+                                </p>
+                                <p className="mt-0.5 text-xs capitalize text-gray-500 dark:text-gray-400">
+                                    Role: {role}
+                                </p>
+                            </div>
+                            <span className="flex-shrink-0 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                Active
+                            </span>
+                        </div>
+                    </div>
 
                     {/* Visual Settings */}
                     <div className="mb-6">
