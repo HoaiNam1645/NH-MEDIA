@@ -348,9 +348,6 @@ const DesignQueueTab: React.FC<{
     setExporting(true);
     try {
       const [XLSX, fileSaver] = await Promise.all([import('xlsx'), import('file-saver')]);
-      const addressText = (address: Record<string, string> | null) => address
-        ? [address.name, address.address1, address.address2, address.city, address.state, address.zip, address.country].filter(Boolean).join(', ')
-        : '';
       const stageLabel: Record<DesignStage, string> = {
         'missing-folder': 'Chưa có folder',
         'folder-only': 'Đã có folder',
@@ -372,11 +369,6 @@ const DesignQueueTab: React.FC<{
         'Giá item': task.itemPrice,
         'Order Total': task.orderTotal,
         'Tiền tệ': task.currency,
-        'Khách hàng': task.customerName,
-        'Email khách': task.customerEmail,
-        'Địa chỉ giao hàng': addressText(task.shippingAddress),
-        'Note đơn': task.orderNote,
-        'Buyer message': task.buyerMessage,
         'Loại Design': task.designType === 'TEAM' ? 'Team làm' : task.designType === 'OUTSOURCE' ? 'Làm ngoài' : 'Chưa phân loại',
         'Trạng thái Design': stageLabel[task.designStage],
         'Tên folder Design': task.match?.title || task.match?.listingTitle || '',
