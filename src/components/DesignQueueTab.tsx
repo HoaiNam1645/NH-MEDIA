@@ -20,14 +20,30 @@ type DesignTask = {
   recordId: string;
   orderId: string;
   productName: string;
+  sku: string;
+  transactionId: string;
   variant: string;
   personalization: string;
   orderNote: string;
+  buyerMessage: string;
   quantity: number;
+  itemPrice: number;
+  orderTotal: number;
+  currency: string;
   image?: string;
   account: string;
+  shopName: string;
+  customerName: string;
+  customerEmail: string;
+  shippingAddress: Record<string, string> | null;
   status: string;
   dtLocal: string;
+  ffCode: string;
+  ffCost: number;
+  designCost: number;
+  refundAmount: number;
+  trackingCode: string;
+  ffNote: string;
   designItemKey: string;
   designType: DesignType | null;
   requested: boolean;
@@ -94,6 +110,7 @@ const DesignQueueTab: React.FC<{
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [pendingTask, setPendingTask] = useState<DesignTask | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [designClock, setDesignClock] = useState(() => Date.now());
   const uploadDateActive = Boolean(uploadFrom || uploadTo);
   const clearDesignFilters = () => {
@@ -113,19 +130,36 @@ const DesignQueueTab: React.FC<{
 
       return items.map((item, index) => {
         const designItemKey = makeDesignItemKey(record.id, index);
+        const details = record.details as any;
         return {
           key: `${record.id}-${index}`,
           recordId: record.id!,
           orderId: record.order_id || 'N/A',
           productName: decodeHTMLEntities(item.name || record.product_name || 'Untitled product'),
+          sku: item.sku || '',
+          transactionId: item.transactionId || '',
           variant: decodeHTMLEntities(item.variant || ''),
           personalization: item.personalization || '',
-          orderNote: String((record.details as any)?.orderNote || '').trim(),
+          orderNote: String(details?.orderNote || '').trim(),
+          buyerMessage: String(details?.buyerMessage || '').trim(),
           quantity: item.quantity || 1,
+          itemPrice: Number(item.price || 0),
+          orderTotal: Number(details?.financials?.orderTotal || record.amount || 0),
+          currency: record.currency || details?.detectedCurrency || '',
           image: getHighResImageUrl(item.image),
           account: record.account,
+          shopName: String(details?.shopName || ''),
+          customerName: String(details?.customerName || ''),
+          customerEmail: String(details?.customerEmail || ''),
+          shippingAddress: details?.shippingAddress || null,
           status: record.order_status || 'NEW',
           dtLocal: record.dt_local,
+          ffCode: record.ff_code || '',
+          ffCost: Number(record.cost_total || 0),
+          designCost: Number(record.design_cost || 0),
+          refundAmount: Number(record.refund_amount || 0),
+          trackingCode: record.tracking_code || '',
+          ffNote: record.ff_note || '',
           designItemKey,
           designType: designTypeForItem(record.details, designItemKey),
           requested: hasDesignRequestForItem(record.details, designItemKey),
@@ -175,14 +209,30 @@ const DesignQueueTab: React.FC<{
         recordId: record.id,
         orderId: record.orderId,
         productName: decodeHTMLEntities(item.name || record.productName || product.title || 'Untitled product'),
+        sku: item.sku || '',
+        transactionId: item.transactionId || '',
         variant: decodeHTMLEntities(item.variant || ''),
         personalization: item.personalization || '',
         orderNote: String(details.orderNote || '').trim(),
+        buyerMessage: String(details.buyerMessage || '').trim(),
         quantity: item.quantity || 1,
+        itemPrice: Number(item.price || 0),
+        orderTotal: Number(details.financials?.orderTotal || record.amount || 0),
+        currency: record.currency || details.detectedCurrency || '',
         image: getHighResImageUrl(item.image),
         account: record.accountEmail || '',
+        shopName: String(details.shopName || ''),
+        customerName: String(details.customerName || ''),
+        customerEmail: String(details.customerEmail || ''),
+        shippingAddress: details.shippingAddress || null,
         status: record.orderStatus || 'NEW',
         dtLocal: record.dtLocal || product.fileUploadedAt || product.updatedAt,
+        ffCode: record.ffCode || '',
+        ffCost: Number(record.costTotal || 0),
+        designCost: Number(record.designCost || 0),
+        refundAmount: Number(record.refundAmount || 0),
+        trackingCode: record.trackingCode || '',
+        ffNote: record.ffNote || '',
         designItemKey: link.designItemKey,
         designType: designTypeForItem(details, link.designItemKey),
         requested: hasDesignRequestForItem(details, link.designItemKey),
@@ -288,6 +338,101 @@ const DesignQueueTab: React.FC<{
   const visibleTasks = useMemo(() => {
     return [...activeTasks].sort((a, b) => new Date(b.designUploadedAt || b.dtLocal).getTime() - new Date(a.designUploadedAt || a.dtLocal).getTime());
   }, [activeTasks]);
+
+  const exportDesigns = async () => {
+    if (visibleTasks.length === 0 || exporting) {
+      if (visibleTasks.length === 0) addNotification('Không có Design nào trong bộ lọc hiện tại để export.', 'error');
+      return;
+    }
+
+    setExporting(true);
+    try {
+      const [XLSX, fileSaver] = await Promise.all([import('xlsx'), import('file-saver')]);
+      const addressText = (address: Record<string, string> | null) => address
+        ? [address.name, address.address1, address.address2, address.city, address.state, address.zip, address.country].filter(Boolean).join(', ')
+        : '';
+      const stageLabel: Record<DesignStage, string> = {
+        'missing-folder': 'Chưa có folder',
+        'folder-only': 'Đã có folder',
+        completed: 'Đã hoàn thành',
+      };
+      const rows = visibleTasks.map((task, index) => ({
+        'STT': index + 1,
+        'Order ID': task.orderId,
+        'Ngày tạo Order': fmtTime(task.dtLocal, timeZone),
+        'Shop': task.shopName,
+        'Tài khoản': task.account,
+        'Trạng thái đơn': ORDER_STATUS_LABELS[task.status] || task.status,
+        'SKU': task.sku,
+        'Transaction ID': task.transactionId,
+        'Sản phẩm': task.productName,
+        'Variant': task.variant,
+        'Personalization': task.personalization,
+        'Số lượng': task.quantity,
+        'Giá item': task.itemPrice,
+        'Order Total': task.orderTotal,
+        'Tiền tệ': task.currency,
+        'Khách hàng': task.customerName,
+        'Email khách': task.customerEmail,
+        'Địa chỉ giao hàng': addressText(task.shippingAddress),
+        'Note đơn': task.orderNote,
+        'Buyer message': task.buyerMessage,
+        'Loại Design': task.designType === 'TEAM' ? 'Team làm' : task.designType === 'OUTSOURCE' ? 'Làm ngoài' : 'Chưa phân loại',
+        'Trạng thái Design': stageLabel[task.designStage],
+        'Tên folder Design': task.match?.title || task.match?.listingTitle || '',
+        'Ngày tạo folder': task.match?.createdAt ? fmtTime(task.match.createdAt, timeZone) : '',
+        'Ngày up Design': task.designUploadedAt ? fmtTime(task.designUploadedAt, timeZone) : '',
+        'Người tạo folder': task.match?.createdByEmail || '',
+        'Người up Design': task.designUploader,
+        'Số file Design': task.match ? designFileCountOf(task.match) : 0,
+        'Link folder Design': task.match ? `${window.location.origin}/products/c/${task.match.categoryId || 'uncategorized'}/f/${task.match.id}` : '',
+        'Trễ Design': task.overdueMs > 0 ? formatOverdueTime(task.overdueMs) : '',
+        'FF Code': task.ffCode,
+        'FF Cost': task.ffCost,
+        'DS Cost': task.designCost,
+        'Refund': task.refundAmount,
+        'Tracking': task.trackingCode,
+        'FF Note': task.ffNote,
+        'Ảnh sản phẩm': task.image || '',
+      }));
+
+      const workbook = XLSX.utils.book_new();
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      sheet['!autofilter'] = { ref: sheet['!ref'] || `A1:AK${rows.length + 1}` };
+      sheet['!cols'] = Object.keys(rows[0]).map((header) => ({
+        wch: Math.min(48, Math.max(10, header.length + 2, ...rows.slice(0, 100).map((row) => String((row as any)[header] ?? '').length + 2))),
+      }));
+      XLSX.utils.book_append_sheet(workbook, sheet, 'Designs');
+
+      const filterRows = [
+        { 'Bộ lọc': 'Nguồn ngày', 'Giá trị': uploadDateActive ? 'Ngày up Design' : 'Ngày tạo Order' },
+        { 'Bộ lọc': 'Khoảng ngày', 'Giá trị': uploadDateActive ? `${uploadFrom || '...'} đến ${uploadTo || '...'}` : `${orderDateRange.from} đến ${orderDateRange.to}` },
+        { 'Bộ lọc': 'Tab', 'Giá trị': currentView.label },
+        { 'Bộ lọc': 'Trạng thái Design', 'Giá trị': designStageFilter === 'all' ? 'Tất cả' : stageLabel[designStageFilter] },
+        { 'Bộ lọc': 'Người up Design', 'Giá trị': uploaderFilter === 'all' ? 'Tất cả' : uploaderFilter },
+        { 'Bộ lọc': 'Tài khoản', 'Giá trị': accountFilter === 'all' ? 'Tất cả' : accountFilter },
+        { 'Bộ lọc': 'Tìm kiếm', 'Giá trị': search || '' },
+        { 'Bộ lọc': 'Tổng item export', 'Giá trị': visibleTasks.length },
+        { 'Bộ lọc': 'Thời gian export', 'Giá trị': fmtTime(new Date().toISOString(), timeZone) },
+      ];
+      const filterSheet = XLSX.utils.json_to_sheet(filterRows);
+      filterSheet['!cols'] = [{ wch: 24 }, { wch: 48 }];
+      XLSX.utils.book_append_sheet(workbook, filterSheet, 'Bo loc');
+
+      const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const scope = uploadDateActive
+        ? `up-design_${uploadFrom || 'all'}_${uploadTo || 'all'}`
+        : `order_${orderDateRange.from}_${orderDateRange.to}`;
+      fileSaver.saveAs(blob, `Design_${activeView}_${scope}.xlsx`);
+      addNotification(`Đã export ${visibleTasks.length} item Design.`, 'success');
+    } catch (error) {
+      console.error('Failed to export designs:', error);
+      addNotification('Không thể export Design. Vui lòng thử lại.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const openDesign = (task: DesignTask) => {
     const params = new URLSearchParams({ designOrder: task.recordId, designItem: task.designItemKey });
@@ -414,7 +559,13 @@ const DesignQueueTab: React.FC<{
             <h2 className="text-base font-black text-slate-900 dark:text-white">{currentView.label}</h2>
             <span className="text-sm text-slate-500 dark:text-gray-400">{visibleTasks.length} item</span>
           </div>
-          {(search || designStageFilter !== 'all' || uploaderFilter !== 'all' || uploadDateActive) && <button type="button" onClick={clearDesignFilters} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
+          <div className="flex items-center gap-2">
+            {(search || designStageFilter !== 'all' || uploaderFilter !== 'all' || uploadDateActive) && <button type="button" onClick={clearDesignFilters} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Xóa bộ lọc</button>}
+            <button type="button" onClick={() => void exportDesigns()} disabled={exporting || visibleTasks.length === 0 || products === null || uploadedProducts === null} className="inline-flex h-9 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50" title="Export danh sách Design theo bộ lọc hiện tại">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+              {exporting ? 'Đang export...' : `Export Design (${visibleTasks.length})`}
+            </button>
+          </div>
         </div>
 
         {products === null || uploadedProducts === null ? (

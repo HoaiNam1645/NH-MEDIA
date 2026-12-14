@@ -27,6 +27,14 @@ export interface ProductDesignLink {
     orderStatus: string | null;
     productName: string | null;
     dtLocal?: string;
+    amount?: number | string | null;
+    currency?: string | null;
+    costTotal?: number | string | null;
+    designCost?: number | string | null;
+    refundAmount?: number | string | null;
+    ffCode?: string | null;
+    trackingCode?: string | null;
+    ffNote?: string | null;
     details?: any;
   } | null;
 }
