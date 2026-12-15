@@ -136,7 +136,7 @@ export async function deleteProduct(id: string): Promise<void> {
 }
 
 export async function getOrCreateProductPublicLink(id: string): Promise<string> {
-  const { path } = await api.post<{ path: string }>(`/api/products/${id}/share`);
+  const { path } = await api.post<{ path: string }>(`/api/product-shares/${id}`);
   return path;
 }
 

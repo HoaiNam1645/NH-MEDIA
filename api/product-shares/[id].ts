@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { prisma } from '../../_lib/prisma.js';
-import { requireAuth } from '../../_lib/auth.js';
-import { visibleCreatorIds } from '../../_lib/teamScope.js';
-import { badRequest, methodNotAllowed, notFound, parseId, serverError } from '../../_lib/helpers.js';
+import { prisma } from '../_lib/prisma.js';
+import { requireAuth } from '../_lib/auth.js';
+import { visibleCreatorIds } from '../_lib/teamScope.js';
+import { badRequest, methodNotAllowed, notFound, parseId, serverError } from '../_lib/helpers.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const auth = await requireAuth(req, res);
