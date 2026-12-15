@@ -8,9 +8,6 @@ import { badRequest, methodNotAllowed, notFound, parseId, serverError } from '..
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const auth = await requireAuth(req, res);
   if (!auth) return;
-  if (auth.role !== 'OWNER' && auth.role !== 'LEADER') {
-    return res.status(403).json({ message: 'Owner or leader role required' });
-  }
 
   const id = parseId(req.query.id);
   if (!id) return badRequest(res, 'id is required');
