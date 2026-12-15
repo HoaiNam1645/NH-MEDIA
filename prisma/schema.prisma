@@ -250,12 +250,26 @@ model Product {
   team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   designLinks ProductDesignLink[]
+  publicShare ProductPublicShare?
 
   @@index([teamId, createdAt])
   @@index([teamId, status])
   @@index([teamId, categoryId])
   @@index([teamId, fileUploadedById])
   @@index([teamId, fileUploadedAt])
+}
+
+model ProductPublicShare {
+  id          String   @id @default(cuid())
+  productId   String   @unique
+  token       String   @unique @db.VarChar(64)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([token])
 }
 
 // Permanent item-to-folder links. A folder may serve many order items, while

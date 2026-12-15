@@ -33,6 +33,7 @@ import ConnectedDashboardProvider from './components/ConnectedDashboardProvider'
 import Auth from './components/Auth';
 import MainContent from './components/MainContent';
 import ErrorBoundary from './components/ErrorBoundary';
+import PublicFilesPage from './components/PublicFilesPage';
 // FCM removed during MySQL migration; foreground notifications come through
 // NotificationContext + the notification polling hook instead.
 
@@ -301,7 +302,7 @@ const ModalLoadingFallback = () => (
 
 
 
-const App: React.FC = () => {
+const AuthenticatedApp: React.FC = () => {
     // --- USE NEW AUTH HOOK ---
     const { user, userProfile, authLoading, authError, logout } = useAuthLogic();
 
@@ -329,6 +330,12 @@ const App: React.FC = () => {
             </UIProvider>
         </NotificationProvider>
     );
+};
+
+const App: React.FC = () => {
+    const location = useLocation();
+    if (location.pathname.startsWith('/share/files/')) return <PublicFilesPage />;
+    return <AuthenticatedApp />;
 };
 
 export default App;

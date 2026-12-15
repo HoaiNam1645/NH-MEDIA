@@ -17,6 +17,7 @@ import {
   isImageFile,
   linkProductDesignItems,
   unlinkProductDesignItem,
+  getOrCreateProductPublicLink,
 } from '../services/productService';
 import { pickFromDrive } from '../services/drivePicker';
 import {
@@ -31,6 +32,7 @@ import TemuExportModal from './TemuExportModal';
 import { getRecentOrderRecords, getRecordById } from '../services/firebaseService';
 import { Record as OrderRecord } from '../types';
 import { useNotification } from '../contexts/NotificationContext';
+import { useDashboard } from '../contexts/DashboardContext';
 import { DESIGN_SOURCE_PREFIX, DESIGN_TYPE_LABELS, designTypeForItem, hasDesignRequestForItem, makeDesignItemKey, preferredDesignProduct, productMatchesDesignItem } from '../utils/designItems';
 
 const FOLDER_ROWS_PER_PAGE = 7;
@@ -95,6 +97,11 @@ const DriveIcon = ({ className = 'h-5 w-5' }: IconProps) => (
 const ExportIcon = ({ className = 'h-4 w-4' }: IconProps) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+  </svg>
+);
+const CopyIcon = ({ className = 'h-4 w-4' }: IconProps) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M8 8V6a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2h-2M6 8h8a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2v-8a2 2 0 012-2z" />
   </svg>
 );
 
@@ -592,6 +599,7 @@ const FoldersView: React.FC<{ categoryId: string; navigate: (to: string) => void
 
 /* ---------- LEVEL 3: Mockups in a folder ---------- */
 const MockupsView: React.FC<{ categoryId: string; productId: string; designOrderId?: string; designItemKey?: string; navigate: (to: string) => void; onClose: () => void }> = ({ categoryId, productId, designOrderId = '', designItemKey = '', navigate, onClose }) => {
+  const { role } = useDashboard();
   const [product, setProduct] = useState<Product | null>(null);
   const [designOrder, setDesignOrder] = useState<OrderRecord | null>(null);
   const [categoryName, setCategoryName] = useState('');
@@ -607,6 +615,8 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; designOrder
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyingPublicLink, setCopyingPublicLink] = useState(false);
+  const [publicLinkCopied, setPublicLinkCopied] = useState(false);
   const [showLinkOrders, setShowLinkOrders] = useState(false);
   const [linkRecords, setLinkRecords] = useState<OrderRecord[]>([]);
   const [linkSearch, setLinkSearch] = useState('');
@@ -715,6 +725,21 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; designOrder
       setCopied(im.publicId);
       setTimeout(() => setCopied((c) => (c === im.publicId ? null : c)), 1500);
     } catch { setError('Could not copy the link'); }
+  };
+
+  const copyPublicLink = async () => {
+    setCopyingPublicLink(true);
+    setError(null);
+    try {
+      const path = await getOrCreateProductPublicLink(productId);
+      await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+      setPublicLinkCopied(true);
+      window.setTimeout(() => setPublicLinkCopied(false), 1800);
+    } catch (e: any) {
+      setError(e?.message || 'Không thể tạo link public');
+    } finally {
+      setCopyingPublicLink(false);
+    }
   };
 
   const saveInfo = async () => {
@@ -962,9 +987,14 @@ const MockupsView: React.FC<{ categoryId: string; productId: string; designOrder
         </section>
 
         <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Files ({images.length})</h2>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {(role === 'owner' || role === 'leader') && (
+                <button type="button" onClick={() => void copyPublicLink()} disabled={copyingPublicLink} className="inline-flex items-center gap-1.5 border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300" title="Copy link public chỉ hiển thị Files">
+                  <CopyIcon className="h-4 w-4" /> {copyingPublicLink ? 'Creating...' : publicLinkCopied ? 'Copied public link' : 'Copy public link'}
+                </button>
+              )}
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"><UploadIcon className="h-4 w-4" /> Files</button>
               <button onClick={() => folderRef.current?.click()} disabled={uploading} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 disabled:opacity-50"><FolderIcon className="h-4 w-4" /> Folder</button>
               <button onClick={addFromDrive} disabled={uploading} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 disabled:opacity-50"><DriveIcon className="h-4 w-4" /> Drive</button>

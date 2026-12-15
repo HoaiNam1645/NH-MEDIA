@@ -135,6 +135,11 @@ export async function deleteProduct(id: string): Promise<void> {
   await api.delete(`/api/products/${id}`);
 }
 
+export async function getOrCreateProductPublicLink(id: string): Promise<string> {
+  const { path } = await api.post<{ path: string }>(`/api/products/${id}/share`);
+  return path;
+}
+
 export async function linkProductDesignItems(productId: string, links: Array<{ recordId: string; itemIndex: number; designItemKey: string }>): Promise<ProductDesignLink[]> {
   const data = await api.post<{ links: ProductDesignLink[] }>('/api/design-links', { productId, links });
   return data.links;
