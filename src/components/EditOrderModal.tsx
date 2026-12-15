@@ -9,6 +9,7 @@ const MANUAL_FF_CODE_OPTIONS = [
     'hgt',
     'mkp',
     'MK',
+    'LP',
     'Lemon',
     'artyland',
     'Windy',
